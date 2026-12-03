@@ -1,6 +1,14 @@
+<div align="center">
+
 # OpenStudio backend
 
-[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![API contract](https://img.shields.io/badge/API-2026--12--03.1-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+**Local-first engine for human + Agent video production — projects, voice, deterministic rendering, covers, G0–G8 gates and publish packages.**
+
+[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--03.1-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Quickstart](#-quickstart) · [Desktop app](https://github.com/anthonyhann/openstudio-frontend) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
+
+</div>
 
 OpenStudio is a local-first production engine for human + Agent video editing. This repository owns project storage, the operation gateway, candidate workspaces, voice providers, deterministic rendering, gates, covers, content predictions, publish packages and the MCP surface.
 
@@ -13,6 +21,30 @@ The API contract is `2026-12-03.1`. The project directory is the source of truth
 - Desktop app: [anthonyhann/openstudio-frontend](https://github.com/anthonyhann/openstudio-frontend)
 - Community rules: [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - Security reports: [SECURITY.md](SECURITY.md)
+
+## 🚀 Quickstart
+
+Requirements: Node.js 22.18+, Google Chrome, `ffmpeg` and `ffprobe`.
+
+```sh
+git clone https://github.com/anthonyhann/openstudio-backend.git
+cd openstudio-backend
+npm ci
+npm run build
+OPENSTUDIO_TOKEN=dev-local-token npm run dev
+```
+
+Verify the local API:
+
+```sh
+curl http://127.0.0.1:4317/api/v1/health
+```
+
+Then start the [desktop app](https://github.com/anthonyhann/openstudio-frontend) beside this repository.
+
+**For AI agents:** paste this into your coding agent:
+
+> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-03.1` before making changes. Never commit provider keys, local projects, voice samples or signing material.
 
 ## Project layout
 
@@ -237,6 +269,17 @@ The suite covers stale revisions, candidate acceptance, human/Agent merge, confl
 - MotionGit protected packages are not unpacked or reverse-engineered. Only user-authorized external helper integration belongs in a future adapter.
 - Browser-based performance collection, full cheat bump/learn-from/persona workflows and direct platform upload are not part of this backend.
 - macOS Apple Silicon is the first target. Windows/Linux packaging is not implemented.
+
+## ⚠️ When not to use it
+
+- You need a hosted, multi-user cloud editor.
+- You need unattended publishing or platform API upload.
+- You need a general-purpose NLE or pixel-accurate reference clone; this is a gated production container, not an editor replacement.
+- You cannot run Chrome and FFmpeg locally.
+
+## 🙋 Who builds it
+
+Built in public by [Anthony Han (@anthonyhann)](https://github.com/anthonyhann), alongside the desktop app and agent tooling. Issues with reproducible projects, evidence and redacted logs are the fastest way to improve it.
 
 ## Security
 
