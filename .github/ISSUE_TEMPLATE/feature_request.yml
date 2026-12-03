@@ -1,0 +1,39 @@
+name: Feature request
+description: Propose a scoped OpenStudio backend capability
+title: "[feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What production or agent workflow is blocked?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Describe the smallest useful change and its acceptance criteria.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - project model / revisions
+        - operation gateway / agents
+        - voice / ASR
+        - templates / rendering
+        - covers / gates
+        - content / publish package
+        - security / local runtime
+        - documentation
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Security and compatibility risks
+      description: Note owner-signoff, secret, file-path, provider, or contract impacts.

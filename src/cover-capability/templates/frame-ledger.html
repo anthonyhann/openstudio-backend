@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #e9dfcf;
+    color: #171512;
+    font-family: "PingFang SC", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;
+  }
+  .cover {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 15% 85%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 30%),
+      linear-gradient(135deg, #f7f0e3 0%, #f1e9da 55%, #e7ddcc 100%);
+  }
+  .cover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
+    opacity: .1;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+  }
+  .shell {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 18px;
+  }
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 22px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 17px;
+    letter-spacing: .12em;
+  }
+  .series { color: #6c6357; }
+  .series b { color: var(--accent); }
+  .author { color: #171512; font-weight: 700; }
+  .rule { height: 1px; margin-top: 14px; background: rgba(23,21,18,.16); }
+  .body {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 48%) minmax(0, 52%);
+    gap: 4vw;
+    align-items: stretch;
+  }
+  .copy {
+    min-width: 0;
+    align-self: center;
+    padding: 2vh 0;
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--accent);
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: .12em;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 38px;
+    height: 2px;
+    background: var(--accent);
+  }
+  h1 {
+    margin: 22px 0 0;
+    max-width: 100%;
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+    font-size: 7.8vw;
+    line-height: 1.04;
+    letter-spacing: -.065em;
+    font-weight: 700;
+    color: #171512;
+    text-wrap: balance;
+  }
+  h1 .period { color: var(--accent); }
+  .deck {
+    margin: 24px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid rgba(23,21,18,.16);
+    color: #5d5549;
+    font-size: 1.55vw;
+    line-height: 1.62;
+    font-weight: 500;
+  }
+  .deck:empty { display: none; }
+  .visual {
+    position: relative;
+    min-height: 0;
+    margin: 0;
+    border: 1px solid rgba(23,21,18,.2);
+    background: #1a1713;
+    overflow: hidden;
+  }
+  .visual img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: saturate(.92) contrast(1.04);
+  }
+  .no-image .visual img { display: none; }
+  .fallback {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background:
+      linear-gradient(90deg, transparent 49.8%, rgba(241,233,218,.14) 50%, transparent 50.2%),
+      linear-gradient(0deg, transparent 49.8%, rgba(241,233,218,.14) 50%, transparent 50.2%),
+      linear-gradient(145deg, #1c1813, #0e0c09);
+  }
+  .has-image .fallback { display: none; }
+  .fallback span {
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    font-size: 23vw;
+    line-height: .8;
+    font-weight: 700;
+    color: var(--accent);
+    opacity: .9;
+  }
+  .fallback b {
+    position: absolute;
+    right: 18px;
+    top: 16px;
+    color: rgba(241,233,218,.52);
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    letter-spacing: .12em;
+  }
+  .visual::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 70%, rgba(8,7,6,.55));
+    pointer-events: none;
+  }
+  .caption {
+    position: absolute;
+    z-index: 2;
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    color: rgba(241,233,218,.66);
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  .caption b { color: rgba(241,233,218,.94); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    color: #81776a;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    letter-spacing: .1em;
+  }
+  .footer .right { color: #a89c8b; text-align: right; }
+
+  .aspect-16x9 .shell { padding: 54px 66px 42px; }
+  .aspect-16x9 .body { gap: 58px; }
+  .aspect-16x9 .visual { aspect-ratio: 16 / 9; align-self: center; height: auto; }
+  .aspect-16x9 .visual img { height: 112%; transform: translateY(-6%); }
+
+  .aspect-3x4 .shell { padding: 42px 46px 34px; }
+  .aspect-3x4 .top { font-size: 14px; }
+  .aspect-3x4 .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 20px; }
+  .aspect-3x4 .copy { align-self: start; padding-top: 2vh; }
+  .aspect-3x4 h1 { font-size: 9.2vw; }
+  .aspect-3x4 .deck { font-size: 2.1vw; }
+  .aspect-3x4 .footer { font-size: 11px; }
+
+  .aspect-9x16 .shell { padding: 38px 42px 150px; }
+  .aspect-9x16 .top { font-size: 12px; }
+  .aspect-9x16 .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 16px; }
+  .aspect-9x16 .copy { align-self: start; padding-top: 1vh; }
+  .aspect-9x16 .eyebrow { font-size: 14px; }
+  .aspect-9x16 h1 { font-size: 9.8vw; }
+  .aspect-9x16 .deck { font-size: 2.2vw; }
+  .aspect-9x16 .footer { font-size: 10px; }
+</style>
+</head>
+<body class="aspect-{{ASPECT_CLASS}} {{IMAGE_CLASS}}">
+  <main class="cover" style="--accent: {{ACCENT}}" data-cover-safe>
+    <div class="shell">
+      <header>
+        <div class="top">
+          <div class="series"><b>{{SERIES}}</b> / {{EPISODE}}</div>
+          <div class="author">{{AUTHOR}}</div>
+        </div>
+        <div class="rule"></div>
+      </header>
+      <section class="body">
+        <div class="copy">
+          <div class="eyebrow">{{EYEBROW}}</div>
+          <h1 data-cover-title>{{MAIN}}<span class="period">{{PERIOD}}</span></h1>
+          <p class="deck">{{DECK}}</p>
+        </div>
+        <figure class="visual">
+          <img src="{{IMAGE_URI}}" alt="">
+          <div class="fallback"><span>{{INDEX}}</span><b>{{EPISODE}}</b></div>
+          <figcaption class="caption">
+            <b>{{FOOTER_RIGHT}}</b>
+            <span>REAL FRAME / ARTIFACT</span>
+          </figcaption>
+        </figure>
+      </section>
+      <footer class="footer">
+        <span>{{FOOTER_LEFT}}</span>
+        <span class="right">TEXT RENDERED IN HTML / CSS</span>
+      </footer>
+    </div>
+  </main>
+</body>
+<script>
+(() => {
+  const title = document.querySelector('[data-cover-title]');
+  if (!title) return;
+  const fit = () => {
+    const explicitLines = Math.max(1, (title.innerText || '').split(/\n/).filter(Boolean).length);
+    let size = parseFloat(getComputedStyle(title).fontSize);
+    const min = 26;
+    while (size > min) {
+      const lineHeight = parseFloat(getComputedStyle(title).lineHeight) || size * 1.04;
+      const maxHeight = lineHeight * explicitLines + Math.max(8, lineHeight * 0.2);
+      if (title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= maxHeight) break;
+      size -= 2;
+      title.style.fontSize = `${size}px`;
+    }
+  };
+  if (document.fonts?.ready) document.fonts.ready.then(fit);
+  fit();
+})();
+</script>
+</html>

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #f3ecdd;
+    color: #171512;
+    font-family: "PingFang SC", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;
+  }
+  .cover {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 82% 8%, rgba(217,164,0,.1), transparent 24%),
+      linear-gradient(145deg, #f8f1e3 0%, #f3ecdd 68%, #eae0ce 100%);
+  }
+  .cover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E");
+    opacity: .09;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+  }
+  .shell {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    padding: 54px 58px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 20px;
+    font-family: "SF Mono", Menlo, monospace;
+    letter-spacing: .1em;
+  }
+  .series { color: #5d5548; font-size: 16px; text-transform: uppercase; }
+  .series b { color: #171512; }
+  .author { color: #171512; font-size: 16px; font-weight: 700; }
+  .rule { height: 1px; background: rgba(23,21,18,.16); margin-top: -8px; }
+  .hook {
+    background: var(--accent);
+    color: #171512;
+    padding: 28px 30px 30px;
+    border-radius: 2px;
+    box-shadow: 0 14px 34px rgba(112,79,0,.12);
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 14px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: rgba(23,21,18,.64);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 28px;
+    height: 2px;
+    background: #171512;
+  }
+  h1 {
+    margin: 16px 0 0;
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+    font-size: 8.4vw;
+    line-height: 1.06;
+    letter-spacing: -.06em;
+    font-weight: 700;
+    color: #171512;
+    text-wrap: balance;
+  }
+  h1 .period { color: #7a2d17; }
+  .deck {
+    margin: 16px 0 0;
+    color: rgba(23,21,18,.65);
+    font-size: 1.9vw;
+    line-height: 1.55;
+    font-weight: 500;
+  }
+  .deck:empty { display: none; }
+  .card {
+    flex: 1;
+    min-height: 0;
+    background: rgba(255,252,246,.86);
+    border: 1px solid rgba(23,21,18,.12);
+    border-radius: 3px;
+    padding: 28px 28px 22px;
+    box-shadow: 0 20px 48px rgba(67,51,24,.08);
+    display: flex;
+    flex-direction: column;
+  }
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(23,21,18,.14);
+  }
+  .card-head b {
+    font-size: 14px;
+    letter-spacing: .12em;
+    font-family: "SF Mono", Menlo, monospace;
+  }
+  .card-head span {
+    color: #8a7d6b;
+    font-size: 12px;
+    font-family: "SF Mono", Menlo, monospace;
+  }
+  .items {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    flex: 1;
+    min-height: 0;
+  }
+  .items li {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    padding: 15px 0;
+    border-bottom: 1px solid rgba(23,21,18,.09);
+  }
+  .items li:last-child { border-bottom: 0; }
+  .items li span {
+    flex: none;
+    width: 36px;
+    color: #b07400;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    letter-spacing: .06em;
+  }
+  .items li b {
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    font-size: 2.3vw;
+    line-height: 1.35;
+    font-weight: 600;
+    color: #211d18;
+  }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    color: #8a7d6b;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    letter-spacing: .1em;
+  }
+  .footer .right { color: #a99d8d; text-align: right; }
+
+  .aspect-9x16 h1 { font-size: 8.7vw; }
+  .aspect-9x16 .deck { font-size: 2.2vw; }
+  .aspect-9x16 .items li b { font-size: 3.1vw; }
+  .aspect-9x16 .shell { padding-bottom: 178px; }
+  .aspect-9x16 .footer { margin-top: -80px; }
+
+  .aspect-3x4 h1 { font-size: 8.2vw; }
+  .aspect-3x4 .deck { font-size: 1.9vw; }
+  .aspect-3x4 .items li b { font-size: 2.6vw; }
+</style>
+</head>
+<body class="aspect-{{ASPECT_CLASS}}">
+  <main class="cover" style="--accent: {{ACCENT}}" data-cover-safe>
+    <div class="shell">
+      <div class="top">
+        <div class="series"><b>{{SERIES}}</b> / {{EPISODE}}</div>
+        <div class="author">{{AUTHOR}}</div>
+      </div>
+      <div class="rule"></div>
+      <section class="hook">
+        <div class="eyebrow">{{EYEBROW}}</div>
+        <h1 data-cover-title>{{MAIN}}<span class="period">{{PERIOD}}</span></h1>
+        <p class="deck">{{DECK}}</p>
+      </section>
+      <section class="card">
+        <div class="card-head"><b>METHOD / 本期拆解</b><span>{{EPISODE}} · {{FOOTER_RIGHT}}</span></div>
+        <ol class="items">{{ITEMS}}</ol>
+      </section>
+      <footer class="footer">
+        <span>{{FOOTER_LEFT}}</span>
+        <span class="right">TEXT RENDERED IN HTML / CSS</span>
+      </footer>
+    </div>
+  </main>
+</body>
+<script>
+(() => {
+  const title = document.querySelector('[data-cover-title]');
+  if (!title) return;
+  const fit = () => {
+    const explicitLines = Math.max(1, (title.innerText || '').split(/\n/).filter(Boolean).length);
+    let size = parseFloat(getComputedStyle(title).fontSize);
+    const min = 26;
+    while (size > min) {
+      const lineHeight = parseFloat(getComputedStyle(title).lineHeight) || size * 1.06;
+      const maxHeight = lineHeight * explicitLines + Math.max(8, lineHeight * 0.2);
+      if (title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= maxHeight) break;
+      size -= 2;
+      title.style.fontSize = `${size}px`;
+    }
+  };
+  if (document.fonts?.ready) document.fonts.ready.then(fit);
+  fit();
+})();
+</script>
+</html>

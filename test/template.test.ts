@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.js';
+import { ProjectStore } from '../src/project-store.js';
+
+process.env.NODE_ENV = 'test';
+process.env.OPENSTUDIO_ALLOW_MOCK = '1';
+
+const TOKEN = 'test-token';
+
+async function setup(): Promise<{ app: FastifyInstance; root: string }> {
+  const root = await mkdtemp(join(tmpdir(), 'openstudio-template-test-'));
+  process.env.OPENSTUDIO_TEMPLATE_LIBRARY = join(root, 'template-library');
+  const store = new ProjectStore(root);
+  const app = await buildApp({ store, token: TOKEN });
+  return { app, root };
+}
+
+async function api(app: FastifyInstance, method: string, url: string, body?: unknown) {
+  const response = await app.inject({
+    method: method as 'GET',
+    url,
+    headers: { 'x-openstudio-token': TOKEN },
+    ...(body === undefined ? {} : { payload: body }),
+  });
+  let json: any = null;
+  try {
+    json = response.body ? JSON.parse(response.body) : null;
+  } catch {
+    json = response.body;
+  }
+  return { status: response.statusCode, json };
+}
+
+const MOTION_DOC = `# Signal Motion Template
+
+A warm three-beat editorial motion study for a 9:16 explainer.
+
+| Time | Segment |
+| --- | --- |
+| 0–2s | Hook |
+| 2–4s | Evidence |
+| 4–6s | Summary |
+
+\`\`\`motion-demo
+{
+  "id": "sequence",
+  "title": "Signal Motion Template",
+  "duration": 6,
+  "params": [
+    { "key": "accent", "value": "#ff7a45" },
+    { "key": "look", "value": "editorial" }
+  ],
+  "presets": [
+    { "label": "Slide Right", "values": { "motion": "slide-right" } }
+  ]
+}
+\`\`\`
+
+The deck uses a slow slide-right reveal and hard cuts.
+`;
+
+test('Motion.md inspect, plan and prepare creates an isolated template candidate', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'Motion.md 复刻测试',
+    script: '第一拍抛问题。\n\n第二拍给证据。\n\n第三拍收结论。',
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const id = created.json.manifest.id;
+  const document = { filename: 'signal-motion.md', content: MOTION_DOC };
+
+  const inspected = await api(app, 'POST', `/api/v1/projects/${id}/templates/inspect`, {
+    templateId: 'openmotion:doc',
+    motionDoc: document,
+  });
+  assert.equal(inspected.status, 200, JSON.stringify(inspected.json));
+  assert.equal(inspected.json.status, 'ready');
+  assert.equal(inspected.json.counts.timingRows, 3);
+  assert.equal(inspected.json.counts.motionBlocks, 1);
+  assert.equal(inspected.json.segments.length, 3);
+  assert.equal(inspected.json.segments[1].visual.layout, 'evidence');
+  assert.equal(inspected.json.segments[0].visual.look, 'editorial');
+  assert.equal(inspected.json.segments[0].visual.motion.preset, 'slide-right');
+  assert.ok(inspected.json.warnings.some((warning: string) => /runtime is not executed/i.test(warning)));
+
+  const planned = await api(app, 'POST', `/api/v1/projects/${id}/templates/plan`, {
+    templateId: 'openmotion:doc',
+    baseRevision: created.json.manifest.currentRevision,
+    motionDoc: document,
+  });
+  assert.equal(planned.status, 200, JSON.stringify(planned.json));
+  assert.equal(planned.json.status, 'ready');
+  assert.equal(planned.json.mapping.length, created.json.timeline.shots.length);
+  assert.equal(planned.json.applyTiming, false);
+  assert.ok(planned.json.sourceHash);
+
+  const prepared = await api(app, 'POST', `/api/v1/projects/${id}/templates/prepare`, {
+    templateId: 'openmotion:doc',
+    baseRevision: created.json.manifest.currentRevision,
+    motionDoc: document,
+  });
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.json));
+  assert.equal(prepared.json.candidate.origin, 'template');
+  assert.equal(prepared.json.candidate.templateBinding.adapter, 'openmotion');
+  assert.equal(prepared.json.candidate.templateBinding.planHash.length, 64);
+  assert.equal(prepared.json.candidate.templateBinding.sourceHash, planned.json.sourceHash);
+  assert.equal(prepared.json.snapshot.script, created.json.script);
+
+  const accepted = await api(
+    app,
+    'POST',
+    `/api/v1/projects/${id}/candidates/${prepared.json.candidate.id}/accept`,
+  );
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  assert.equal(accepted.json.script, created.json.script);
+  assert.equal(accepted.json.timeline.duration, created.json.timeline.duration);
+  assert.equal(accepted.json.timeline.shots[0].look, 'editorial');
+  assert.equal(accepted.json.timeline.shots[0].motion.preset, 'slide-right');
+  assert.equal(accepted.json.timeline.shots[0].caption, created.json.timeline.shots[0].caption);
+  assert.equal(accepted.json.timeline.shots[1].layout, 'evidence');
+  await app.close();
+});
+
+test('native TemplateDriver prepares a look candidate', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'Native TemplateDriver',
+    script: '第一镜。\n\n第二镜。',
+  });
+  const id = created.json.manifest.id;
+  const inspected = await api(app, 'POST', `/api/v1/projects/${id}/templates/inspect`, {
+    templateId: 'native:paper',
+  });
+  assert.equal(inspected.status, 200, JSON.stringify(inspected.json));
+  assert.equal(inspected.json.status, 'ready');
+  assert.equal(inspected.json.adapter, 'native');
+
+  const prepared = await api(app, 'POST', `/api/v1/projects/${id}/templates/prepare`, {
+    templateId: 'native:paper',
+    baseRevision: created.json.manifest.currentRevision,
+  });
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.json));
+  assert.equal(prepared.json.candidate.templateBinding.adapter, 'native');
+  const accepted = await api(
+    app,
+    'POST',
+    `/api/v1/projects/${id}/candidates/${prepared.json.candidate.id}/accept`,
+  );
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  assert.equal(accepted.json.timeline.shots.every((shot: any) => shot.look === 'paper'), true);
+  await app.close();
+});
+
+test('Motion.md without visual signals is blocked explicitly', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '空模板',
+    script: '没有视觉信号时不能伪造模板。',
+  });
+  const id = created.json.manifest.id;
+  const document = {
+    filename: 'empty.md',
+    content: '# Empty Template\n\nOnly prose without visual vocabulary.',
+  };
+  const inspected = await api(app, 'POST', `/api/v1/projects/${id}/templates/inspect`, {
+    templateId: 'openmotion:doc',
+    motionDoc: document,
+  });
+  assert.equal(inspected.status, 200, JSON.stringify(inspected.json));
+  assert.equal(inspected.json.status, 'blocked');
+  assert.equal(inspected.json.issues.some((issue: any) => issue.code === 'no-visual-signal'), true);
+
+  const prepared = await api(app, 'POST', `/api/v1/projects/${id}/templates/prepare`, {
+    templateId: 'openmotion:doc',
+    baseRevision: created.json.manifest.currentRevision,
+    motionDoc: document,
+  });
+  assert.equal(prepared.status, 409, JSON.stringify(prepared.json));
+  assert.match(prepared.json.error, /no usable visual mapping/i);
+  await app.close();
+});
+
+test('MotionGit template execution remains blocked without a driver', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'MotionGit 边界',
+    script: '受保护模板不能伪装执行。',
+  });
+  const result = await api(
+    app,
+    'POST',
+    `/api/v1/projects/${created.json.manifest.id}/templates/inspect`,
+    { templateId: 'motiongit:unknown' },
+  );
+  assert.equal(result.status, 409, JSON.stringify(result.json));
+  assert.match(result.json.error, /official helper/i);
+  await app.close();
+});
+
+test('Motion.md templates can be saved to the local library and reused by id', async () => {
+  const { app } = await setup();
+  const document = { filename: 'signal-motion.md', content: MOTION_DOC };
+  const imported = await api(app, 'POST', '/api/v1/templates/library/import', {
+    motionDoc: document,
+  });
+  assert.equal(imported.status, 200, JSON.stringify(imported.json));
+  assert.match(imported.json.entry.templateId, /^openmotion:om-[0-9a-f]{12}$/);
+  assert.equal(imported.json.entry.title, 'Signal Motion Template');
+
+  const duplicate = await api(app, 'POST', '/api/v1/templates/library/import', {
+    motionDoc: document,
+  });
+  assert.equal(duplicate.status, 200, JSON.stringify(duplicate.json));
+  assert.equal(duplicate.json.entry.id, imported.json.entry.id);
+
+  const library = await api(app, 'GET', '/api/v1/templates/library');
+  assert.equal(library.status, 200, JSON.stringify(library.json));
+  assert.equal(library.json.templates.length, 1);
+  assert.equal(library.json.templates[0].id, imported.json.entry.id);
+
+  const catalog = await api(app, 'GET', '/api/v1/templates');
+  assert.equal(
+    catalog.json.templates.some((template: any) => template.id === imported.json.entry.templateId),
+    true,
+  );
+
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '模板库复用',
+    script: '第一镜。\n\n第二镜。\n\n第三镜。',
+  });
+  const projectId = created.json.manifest.id;
+  const inspected = await api(app, 'POST', `/api/v1/projects/${projectId}/templates/inspect`, {
+    templateId: imported.json.entry.templateId,
+  });
+  assert.equal(inspected.status, 200, JSON.stringify(inspected.json));
+  assert.equal(inspected.json.status, 'ready');
+
+  const prepared = await api(app, 'POST', `/api/v1/projects/${projectId}/templates/prepare`, {
+    templateId: imported.json.entry.templateId,
+    baseRevision: created.json.manifest.currentRevision,
+  });
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.json));
+  assert.equal(prepared.json.candidate.templateBinding.templateId, imported.json.entry.templateId);
+  assert.equal(prepared.json.candidate.templateBinding.sourceHash, imported.json.entry.sourceHash);
+
+  const deleted = await api(
+    app,
+    'DELETE',
+    `/api/v1/templates/library/${imported.json.entry.id}`,
+  );
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
+  const empty = await api(app, 'GET', '/api/v1/templates/library');
+  assert.equal(empty.json.templates.length, 0);
+  const missing = await api(app, 'POST', `/api/v1/projects/${projectId}/templates/inspect`, {
+    templateId: imported.json.entry.templateId,
+  });
+  assert.equal(missing.status, 404, JSON.stringify(missing.json));
+  await app.close();
+});

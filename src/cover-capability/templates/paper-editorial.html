@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #f1e9da;
+    color: #171512;
+    font-family: "PingFang SC", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;
+  }
+  .cover {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 78% 16%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 34%),
+      linear-gradient(150deg, #f6efe2 0%, #f1e9da 58%, #e8dfcf 100%);
+  }
+  .cover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.32'/%3E%3C/svg%3E");
+    opacity: .11;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+  }
+  .top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .series, .author, .footer, .eyebrow {
+    font-family: "SF Mono", Menlo, monospace;
+    letter-spacing: .12em;
+  }
+  .series {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #6e665b;
+    font-size: 22px;
+    text-transform: uppercase;
+  }
+  .series .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .series .sep { color: #b8ad9c; }
+  .author { color: #171512; font-size: 22px; font-weight: 600; }
+  .rule {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 1px;
+    margin-top: 24px;
+    background: rgba(23, 21, 18, .16);
+  }
+  .copy {
+    position: relative;
+    z-index: 2;
+    margin-top: 12vh;
+    max-width: 94%;
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: var(--accent);
+    font-size: 21px;
+    font-weight: 600;
+  }
+  .eyebrow::before {
+    content: "";
+    display: block;
+    width: 54px;
+    height: 2px;
+    background: var(--accent);
+  }
+  h1 {
+    margin: 26px 0 0;
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+    font-size: 9vw;
+    line-height: 1.08;
+    letter-spacing: -.055em;
+    font-weight: 700;
+    color: #171512;
+  }
+  h1 .period { color: var(--accent); }
+  .deck {
+    margin: 34px 0 0;
+    padding-top: 24px;
+    border-top: 1px solid rgba(23, 21, 18, .16);
+    max-width: 72%;
+    color: #5f584e;
+    font-size: 1.8vw;
+    line-height: 1.6;
+    font-weight: 500;
+  }
+  .deck:empty { display: none; }
+  .footer {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    color: #7c7367;
+    font-size: 18px;
+  }
+  .footer .right { color: #a3998a; text-align: right; }
+  .spine {
+    position: absolute;
+    right: 34px;
+    top: 160px;
+    bottom: 160px;
+    width: 3px;
+    background: var(--accent);
+    opacity: .85;
+  }
+  .spine::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: 0;
+    width: 11px;
+    height: 11px;
+    background: var(--accent);
+  }
+
+  .aspect-16x9 .cover { padding: 76px 88px 64px; }
+  .aspect-16x9 .footer { left: 88px; right: 88px; bottom: 58px; }
+
+  .aspect-3x4 .cover { padding: 56px 64px 48px; }
+  .aspect-3x4 .series, .aspect-3x4 .author { font-size: 18px; }
+  .aspect-3x4 .rule { margin-top: 18px; }
+  .aspect-3x4 .copy { margin-top: 13vh; }
+  .aspect-3x4 .eyebrow { font-size: 18px; gap: 12px; }
+  .aspect-3x4 .eyebrow::before { width: 42px; }
+  .aspect-3x4 h1 { font-size: 9.8vw; }
+  .aspect-3x4 .deck { font-size: 2.35vw; max-width: 86%; }
+  .aspect-3x4 .footer { left: 64px; right: 64px; bottom: 44px; font-size: 14px; }
+  .aspect-3x4 .spine { right: 26px; top: 110px; bottom: 110px; }
+
+  .aspect-9x16 .cover { padding: 52px 58px 46px; }
+  .aspect-9x16 .series, .aspect-9x16 .author { font-size: 16px; }
+  .aspect-9x16 .rule { margin-top: 16px; }
+  .aspect-9x16 .copy { margin-top: 18vh; }
+  .aspect-9x16 .eyebrow { font-size: 17px; gap: 10px; }
+  .aspect-9x16 .eyebrow::before { width: 36px; }
+  .aspect-9x16 h1 { font-size: 8.8vw; }
+  .aspect-9x16 .deck { font-size: 2.35vw; max-width: 88%; }
+  .aspect-9x16 .footer { left: 58px; right: 58px; bottom: 210px; font-size: 13px; }
+  .aspect-9x16 .spine { right: 22px; top: 180px; bottom: 260px; }
+</style>
+</head>
+<body class="aspect-{{ASPECT_CLASS}}">
+  <main class="cover" style="--accent: {{ACCENT}}" data-cover-safe>
+    <div class="top">
+      <div class="series"><span class="dot"></span>{{SERIES}} <span class="sep">/</span> {{EPISODE}}</div>
+      <div class="author">{{AUTHOR}}</div>
+    </div>
+    <div class="rule"></div>
+    <section class="copy">
+      <div class="eyebrow">{{EYEBROW}}</div>
+      <h1 data-cover-title>{{MAIN}}<span class="period">{{PERIOD}}</span></h1>
+      <p class="deck">{{DECK}}</p>
+    </section>
+    <footer class="footer">
+      <span>{{FOOTER_LEFT}}</span>
+      <span class="right">{{FOOTER_RIGHT}}</span>
+    </footer>
+    <div class="spine"></div>
+  </main>
+</body>
+<script>
+(() => {
+  const title = document.querySelector('[data-cover-title]');
+  if (!title) return;
+  const fit = () => {
+    const explicitLines = Math.max(1, (title.innerText || '').split(/\n/).filter(Boolean).length);
+    let size = parseFloat(getComputedStyle(title).fontSize);
+    const min = 28;
+    while (size > min) {
+      const lineHeight = parseFloat(getComputedStyle(title).lineHeight) || size * 1.08;
+      const maxHeight = lineHeight * explicitLines + Math.max(8, lineHeight * 0.2);
+      if (title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= maxHeight) break;
+      size -= 2;
+      title.style.fontSize = `${size}px`;
+    }
+  };
+  if (document.fonts?.ready) document.fonts.ready.then(fit);
+  fit();
+})();
+</script>
+</html>

@@ -1,0 +1,67 @@
+{
+  "schema": "openstudio.cover-templates/1",
+  "version": 1,
+  "updatedAt": "2026-12-03",
+  "templates": [
+    {
+      "id": "paper-editorial",
+      "label": "纸白证据卡",
+      "status": "stable",
+      "aspects": ["16:9", "3:4", "9:16"],
+      "defaultAccent": "#C7442A",
+      "useWhen": ["原理", "科学", "方法论", "课程", "单点判断"],
+      "avoidWhen": ["需要展示复杂截图", "需要强人格表情"],
+      "requiredSlots": ["series", "episode", "author", "eyebrow", "main"],
+      "optionalSlots": ["deck", "footerLeft", "footerRight", "evidence"],
+      "referencePattern": "猫学长式白底单物件 + 李沐式左标题；只学层级，不学身份"
+    },
+    {
+      "id": "frame-ledger",
+      "label": "真实帧账本",
+      "status": "stable",
+      "aspects": ["16:9", "3:4", "9:16"],
+      "defaultAccent": "#C7442A",
+      "useWhen": ["录屏", "论文", "产品", "实拍", "演示", "工具实测"],
+      "avoidWhen": ["没有任何可核验画面", "图片本身已经烧入完整标题"],
+      "requiredSlots": ["series", "episode", "author", "eyebrow", "main"],
+      "optionalSlots": ["image", "deck", "index", "footerLeft", "footerRight", "evidence"],
+      "referencePattern": "李沐右侧讲者/技术图 + 機器之心现场 + 歸藏作品即封面；只学结构，不学人物与品牌"
+    },
+    {
+      "id": "ink-verdict",
+      "label": "暗场裁决",
+      "status": "stable",
+      "aspects": ["16:9", "3:4", "9:16"],
+      "defaultAccent": "#D55235",
+      "useWhen": ["行业判断", "争议", "单点结论", "有条件的断言"],
+      "avoidWhen": ["需要放 3 条以上步骤", "没有可举证判断"],
+      "requiredSlots": ["series", "episode", "author", "eyebrow", "main"],
+      "optionalSlots": ["deck", "footerLeft", "footerRight", "evidence"],
+      "referencePattern": "機器之心/量子位式暗场判断层级；只学信息秩序，不学黑金或绿色品牌"
+    },
+    {
+      "id": "magazine-index",
+      "label": "杂志索引",
+      "status": "stable",
+      "aspects": ["16:9", "3:4", "9:16"],
+      "defaultAccent": "#2547D0",
+      "useWhen": ["系列总述", "年度回顾", "多期目录", "长文题面"],
+      "avoidWhen": ["单镜快餐", "没有 2 条以上目录"],
+      "requiredSlots": ["series", "episode", "author", "eyebrow", "main"],
+      "optionalSlots": ["index", "deck", "items", "footerLeft", "footerRight", "evidence"],
+      "referencePattern": "歸藏杂志题面 + 猫学长编号感；只学索引结构，不学其作品与品牌"
+    },
+    {
+      "id": "yellow-method-card",
+      "label": "竖屏方法卡",
+      "status": "beta",
+      "aspects": ["9:16", "3:4"],
+      "defaultAccent": "#D9A400",
+      "useWhen": ["步骤", "教程合集", "方法清单", "系列目录"],
+      "avoidWhen": ["单点裁决", "需要展示长证据", "16:9 横屏主封面"],
+      "requiredSlots": ["series", "episode", "author", "eyebrow", "main", "items"],
+      "optionalSlots": ["deck", "footerLeft", "footerRight", "evidence"],
+      "referencePattern": "卡兹克/秋芝式竖屏方法入口；只学方法卡，不学黄条、脸和道具"
+    }
+  ]
+}

@@ -1,0 +1,250 @@
+# OpenStudio backend
+
+[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![API contract](https://img.shields.io/badge/API-2026--12--03.1-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+OpenStudio is a local-first production engine for human + Agent video editing. This repository owns project storage, the operation gateway, candidate workspaces, voice providers, deterministic rendering, gates, covers, content predictions, publish packages and the MCP surface.
+
+> **Status:** beta, macOS Apple Silicon first. Human signoff and manual publishing are deliberate boundaries, not missing automation.
+
+The API contract is `2026-12-03.1`. The project directory is the source of truth; SQLite is not required.
+
+## Related repositories
+
+- Desktop app: [anthonyhann/openstudio-frontend](https://github.com/anthonyhann/openstudio-frontend)
+- Community rules: [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- Security reports: [SECURITY.md](SECURITY.md)
+
+## Project layout
+
+```text
+project/
+  film.html                 canonical deterministic film page
+  storyboard.json           timeline + per-shot look/binding inputs
+  script/script.md
+  brand/brand.json
+  voice/                    takes, audio, word timings
+  covers/                   six platform variants across five cover templates + single-frame HTML
+  reference/                source video, cut manifest, keyframes, OCR report, replica plan
+  exports/                  final renders and publish packages
+  .studio/
+    ops/                    append-only operation receipts
+    undo/                   per-operation prior state
+    candidates/             isolated Agent workspaces
+    gates/                  G0–G8 evidence
+    history/                embedded bare Git history
+    previews/               human-reviewed stills
+  .content/                 rubric, predictions, publish metadata, T+3 reminder
+```
+
+## Implemented runtime
+
+- Fastify + Zod `/api/v1`, local token authentication and version handshake.
+- Content-addressed revisions with stale-write rejection.
+- Field-level `POST /api/v1/operations`: human and Agent edits to different shots merge; overlapping fields return conflicts.
+- Per-operation undo as a new revision.
+- Atomic candidate snapshots with diffs and live candidate preview through the same film page.
+- Built-in Agent storyboard pass through any OpenAI-compatible Chat Completions endpoint: strict JSON validation, one repair attempt, preserved script/shot IDs/locked shots, run evidence and an isolated `agent` candidate that only a human can accept.
+- TemplateDriver pipeline `inspect → plan → prepare → preview → render`: Native Look templates and a read-only OpenMotion Motion.md adapter both produce isolated `template` candidates; render remains gated behind human acceptance.
+- Locked shots reject Agent writes; only the owner can unlock.
+- Native template family: Signal, Editorial, Paper and Terminal with per-shot parameters.
+- MotionGit `.motion` packages are discoverable as opaque user-provided assets. This build does not execute their protected internals.
+- Playwright/Chrome frame capture plus FFmpeg H.264/AAC rendering.
+- 16:9 / 9:16 / 1:1 project formats; custom `film.html` entries expose the same `window.film.frame(t)` contract.
+- Multi-track sound: narration, music and SFX are mixed in FFmpeg with music fades and per-cue SFX delays.
+- `noir-longform` custom film driver for E01-family dark/orange 16:9 explainers; it is data-driven from `ShotSpec.visual`.
+- Render checks: dimensions, rate, audio, encoded frame count, duration, full decode and black intervals ≥2s.
+- Human preview review before G4; owner signoff requires current G0–G7 evidence bound to the current render/cover hashes.
+- Covers are deterministic HTML/CSS sub-projects with five reusable skeletons: paper editorial, real-frame ledger, ink verdict, magazine index and vertical method card. Each candidate carries platform size, template id, multiline main copy, evidence provenance, lint errors/warnings, safe-area checks, frame selection and hash binding.
+- Immutable blind predictions require a current owner signoff and matching script/video/cover/title hashes.
+- Publish packages bind the signed revision and cover hash; upload remains a manual user action.
+- SSE project events for project changes, render/voice progress, gates, candidates, covers and signoff.
+- `GET /api/v1/diagnostics` reports version, tool availability, local paths, Agent/voice/template configuration and actionable warnings without exposing provider keys.
+- One heavy-task queue for voice synthesis, brand extraction, previews, cover rendering and final render (`GET /api/v1/tasks`).
+- Reference analysis: raw 9:16 upload, FFmpeg cut detection, three keyframes per shot, macOS Vision OCR/face/palette/layout extraction, contact sheet and report.
+- Reference plan: distributes the final script across reference beats, preserves reference timing, ranks native Looks from luminance/palette/layout, maps measured motion/transition profiles into deterministic native motion presets, records capacity warnings and creates an isolated candidate timeline with per-shot reference metadata.
+- Reference fidelity gate: binds the plan, plan hash, candidate film hash, source hash and current revision; renders per-shot candidate stills, samples candidate motion, measures luma/contrast/text-density/palette deltas plus motion energy/direction/transition relation, writes comparison evidence and requires an Owner signoff before the candidate can be accepted.
+- MCP stdio server for project/reference reading, template/voice discovery, gate evidence, candidate creation and reference planning. It deliberately has no candidate acceptance, signoff, cover-selection or publish tools.
+
+## Voice
+
+Supported provider contracts:
+
+- Local Voicebox v0.6.1 sidecar: profiles, reference-sample upload, real `/generate` + SSE status + `/audio` download.
+- Local whisper.cpp v1.9.6 ASR: word-level timestamps, script alignment, VTT and character error rate (CER).
+- ElevenLabs, Inworld, Cartesia, Doubao, Azure Speech and Google Cloud TTS.
+- Imported WAV/MP3/M4A/AAC/OGG/FLAC takes, also pass through local ASR/CER before approval.
+- Provider word timings are stored as JSON + VTT. Providers without timings receive ASR timings when ASR passes.
+- Missing keys, failed providers, missing local models and quota errors never fall back to another voice.
+
+### Local runtime
+
+The desktop app starts the bundled `voicebox-server` on an isolated loopback port and points the backend at it through `OPENSTUDIO_VOICEBOX_URL`. Its database, profiles, generated audio and models stay under the app userData directory. The backend never treats “installed but not healthy” as available.
+
+Local models are not shipped in the app:
+
+- Qwen3-TTS 0.6B (`qwen-tts-0.6B`) is downloaded by Voicebox only after explicit user consent (`POST /api/v1/voice/runtime/voicebox/model`).
+- Whisper `ggml-small-q5_1.bin` (190,085,487 bytes, SHA256 `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb`) is downloaded by the backend only after explicit consent (`POST /api/v1/voice/runtime/asr/model`).
+- The ASR model is verified by size + SHA256 before use. Partial or corrupt models are `not_run` and G2 stays blocked.
+- No synthesis call silently downloads a model; the UI must show the service, model and download authorization first.
+
+Voicebox profile creation and sample upload:
+
+- `POST /api/v1/voice/clones` requires `name`, `referenceText`, `filename`, `audioBase64` and `consent:true`.
+- The sample is uploaded to local Voicebox only. OpenStudio does not send it to a cloud provider.
+- A cloned profile appears in `/api/v1/voice/catalog` with `provider:"voicebox"`, `kind:"local-clone"`, `authSource:"local"`.
+- Synthesis preflights the selected `qwen-tts-0.6B`/`1.7B` model. Missing or downloading models return `VOICEBOX_MODEL_MISSING` / `VOICEBOX_MODEL_DOWNLOADING` instead of silently downloading or switching providers.
+
+### ASR and G2
+
+Every new or imported take is checked locally:
+
+1. FFmpeg converts the take to mono 16 kHz PCM WAV.
+2. `whisper-cli` produces token offsets with `-ojf`.
+3. The backend aligns the known script to ASR characters, writes `openstudio.words/2` JSON and a deterministic VTT.
+4. CER and script coverage are stored on the take as `asrCer` and `asr`.
+5. G2 requires an approved take, `asr.status === "pass"`, `asrCer <= 0.25`, coverage ≥ 0.5 and an existing timing file.
+
+`asrCer` is nullable. A missing ASR runtime or model never writes a fake `0`; the take remains `not_run` and cannot be approved into G2. `timingSource` is `provider` when the provider supplied word timings, `asr` when local alignment supplied them, and `manual` otherwise.
+
+Keys are read from environment variables first, then from `~/.openstudio/secrets.json` (mode `0600`). They never enter project files. Set `OPENSTUDIO_SECRETS_FILE` to relocate the vault.
+
+Provider endpoints can be overridden for testing with `OPENSTUDIO_<PROVIDER>_URL`.
+
+## Agent
+
+The built-in Agent is provider-neutral and uses the OpenAI-compatible `/chat/completions` contract. Configure a local or remote endpoint in the desktop Agent panel, or with:
+
+- `OPENSTUDIO_AGENT_BASE_URL`
+- `OPENSTUDIO_AGENT_MODEL`
+- `OPENSTUDIO_AGENT_API_KEY` (optional for local endpoints; also falls back to `OPENAI_API_KEY`)
+
+`OPENAI_BASE_URL` and `OPENAI_MODEL` are accepted as fallbacks. Non-secret settings are stored in `~/.openstudio/agent.json`; the key uses the local secret vault. The Agent supports:
+
+- `treatment` mode: preserve existing shot IDs, captions and reference bindings; adjust visual treatment and timing.
+- `resegment` mode: create 1–12 new shots only when every shot provides `narration` and the concatenated narration covers the complete script exactly after whitespace normalization. Re-segmentation is blocked when shots are locked or audio is already attached.
+
+Both modes return an isolated `agent` candidate; the Agent cannot accept, sign off, unlock shots, select a cover or publish. Missing configuration, provider errors, rewritten narration and invalid output fail explicitly.
+
+Endpoints:
+
+- `GET /api/v1/agent/config` returns the configured base URL/model and whether a key exists; it never returns the key.
+- `PUT /api/v1/agent/config` stores base URL/model and optionally an API key.
+- `GET /api/v1/projects/:id/agent/runs` returns recent run evidence.
+- `POST /api/v1/projects/:id/agent/storyboard` runs the validated storyboard pass and creates an isolated `agent` candidate.
+
+## Reference analysis
+
+The first R2 slice accepts one 9:16 reference video up to 180 seconds:
+
+- `POST /api/v1/projects/:id/reference/import` accepts raw `video/*` or `application/octet-stream` bytes; pass `x-openstudio-filename` and `?force=1` when replacing an existing source.
+- `POST /api/v1/projects/:id/reference/analyze` runs cut detection, keyframe extraction, OCR and contact-sheet rendering.
+- `GET /api/v1/projects/:id/reference` returns the source and analysis manifests.
+- `GET /api/v1/projects/:id/reference/report` returns the analysis plus Markdown report.
+- `POST /api/v1/projects/:id/reference/plan` maps the analyzed shots to a ShotSpec v2 candidate; `createCandidate:false` writes the plan only.
+- `GET /api/v1/projects/:id/reference/plan` returns `reference/replica-plan.json`.
+- `POST /api/v1/projects/:id/reference/compare` runs the machine fidelity gate and writes `reference/evidence/`, `reference/fidelity/latest.json` and `reference/fidelity/report.md`.
+- `GET /api/v1/projects/:id/reference/fidelity` returns the current comparison and Owner signoff.
+- `POST /api/v1/projects/:id/reference/signoff` records an Owner review binding the report hash, plan hash, candidate film hash, source hash and statement.
+
+The analysis and plan stay outside the main film revision. They produce `reference/source.json`, `reference/reference.json`, `reference/keyframes/`, `reference/contact-sheet.png`, `reference/report.md` and `reference/replica-plan.json`. Reference shots carry a measured motion profile: energy, dominant direction, coherence, luma motion and cut/fade/dissolve detection. The replica candidate renders the mapped preset through the same deterministic `frame(t)` film page. A reference-origin candidate is accepted only after the comparison passes and the Owner signoff still binds the exact plan, candidate and current revision. Any new comparison clears the prior signoff. OCR uses a locally compiled macOS Vision helper cached under `~/.openstudio/cache/reference-vision`; no video, frame or transcript leaves the machine.
+
+## Template drivers
+
+The template layer is no longer just a catalog:
+
+- `native:*` drivers inspect/plan/prepare a Look-based candidate over the current timeline.
+- `openmotion:doc` accepts a `.md`/`.markdown` Motion.md document up to 2 MB and reads timing tables, `motion-demo` JSON blocks, parameters/presets, colors and motion vocabulary.
+- Ready Motion.md documents can be saved into a content-addressed local template library (`om-<sha12>`), listed in the template catalog and reused by template ID with hash verification.
+- Motion.md copy and timing are not imported as truth; project script, caption, shot IDs and timing stay authoritative.
+- The OpenMotion document is mapped into the Native film as a visual template. OpenMotion runtime execution, protected packages and arbitrary `src/media` references remain unsupported.
+- `motiongit:*` inspection/execution remains blocked until the official helper adapter exists.
+
+Endpoints:
+
+- `POST /api/v1/projects/:id/templates/inspect`
+- `POST /api/v1/projects/:id/templates/plan`
+- `POST /api/v1/projects/:id/templates/prepare`
+- `POST /api/v1/projects/:id/custom-film` (html + timeline + asset files, driver metadata)
+- `GET /api/v1/templates/library`
+- `POST /api/v1/templates/library/import`
+- `DELETE /api/v1/templates/library/:id`
+
+Candidates carry `origin:"template"` and a `templateBinding` with template ID, adapter, plan hash and source hash. Preview uses the normal candidate film; rendering remains `after-acceptance`.
+
+## Run
+
+```sh
+npm install
+npm run dev
+```
+
+Defaults:
+
+- API: `http://127.0.0.1:4317/api/v1`
+- projects: `~/.openstudio/projects`
+- token: `dev-local-token`
+
+Environment:
+
+- `OPENSTUDIO_DATA_DIR`, `OPENSTUDIO_PORT`, `OPENSTUDIO_HOST`, `OPENSTUDIO_TOKEN`
+- `OPENSTUDIO_CHROME` for a non-standard Chrome installation
+- `OPENSTUDIO_VOICEBOX_URL` (desktop sets this automatically), `OPENSTUDIO_AVIARY_URL`
+- `OPENSTUDIO_VOICEBOX_BIN`, `OPENSTUDIO_VOICEBOX_DATA_DIR`, `OPENSTUDIO_VOICEBOX_MODELS_DIR`, `OPENSTUDIO_VOICEBOX_LOG`
+- `OPENSTUDIO_VOICEBOX_MODEL_SIZE` (`0.6B` default, `1.7B` optional)
+- `OPENSTUDIO_WHISPER_BIN` / `OPENSTUDIO_ASR_BIN`, `OPENSTUDIO_ASR_MODELS_DIR`, `OPENSTUDIO_ASR_MODEL_URL`
+- `OPENSTUDIO_ASR_MODEL=medium` selects the higher-accuracy `ggml-medium-q5_0` profile; the default is `small`
+- `OPENSTUDIO_HF_ENDPOINT` (passed to the local Voicebox sidecar for Hugging Face mirrors)
+- `OPENSTUDIO_VOICE_CATALOG`, `OPENSTUDIO_VOICES_PATH`
+- `OPENSTUDIO_MOTIONGIT_PACKAGES`, `OPENSTUDIO_MOTIONGIT_HELPER`
+- `OPENSTUDIO_COVER_AUTHOR` (author/series lock rendered on generated covers; default `让AI先试试`)
+- `OPENSTUDIO_AGENT_BASE_URL`, `OPENSTUDIO_AGENT_MODEL`, `OPENSTUDIO_AGENT_API_KEY`
+- `OPENSTUDIO_ALLOW_MOCK=1` only for development
+
+Render prerequisites: Node 22+, Google Chrome, `ffmpeg` and `ffprobe`. Local voice prerequisites: pinned Voicebox sidecar, `whisper-cli` and their downloaded models. The desktop package supplies both binaries; models are downloaded separately.
+
+`POST /api/v1/projects/:id/voice/takes/:takeId/asr` re-runs ASR against an existing take without changing the audio, timeline or revision. It writes refreshed CER, coverage and word timings; approvals remain an Owner action.
+
+`GET /api/v1/projects/:id/preflight` reports gate/signoff/cover/prediction blockers plus platform aspect, duration and title constraints. It never signs, publishes or upgrades a blocked package to ready.
+
+Freezing the script records its hash and title hash without changing the content revision, so an Owner may freeze the exact cut that was reviewed without invalidating the render, covers or prediction. The desktop app runs the matching gate immediately after each Owner action (freeze/G1, voice approve/G2, still review/G4, cover select/G7, final signoff/G8).
+
+Machine-local proof scripts that depend on private narration, BGM, or media are intentionally excluded from this public repository.
+
+## MCP
+
+```sh
+npm run build
+OPENSTUDIO_DATA_DIR=~/.openstudio/projects npm run mcp
+```
+
+If the data directory contains exactly one project it is selected automatically; otherwise pass `projectId` or set `OPENSTUDIO_PROJECT_ID`.
+
+## Test
+
+```sh
+npm run typecheck
+npm run build
+npm test
+```
+
+The suite covers stale revisions, candidate acceptance, human/Agent merge, conflicts, lock enforcement, undo, provider timings, missing-key failure, ASR alignment/CER/VTT, real Voicebox API-shape adapter behavior, explicit model/clone consent, built-in Agent generation/repair/locked-shot preservation/config secrecy, Native/OpenMotion template drivers, Motion.md parsing, content-addressed template library reuse and blocked-template boundaries, reference import/cut detection/Vision OCR/contact sheet, directional motion detection, reference-to-ShotSpec planning, native Look and motion ranking, machine fidelity evidence, Owner signoff gating, Chrome stills, FFmpeg render, preview review, five-template cover generation/lint/staleness, G0–G8, immutable predictions, script-change cascade and publish-package creation.
+
+## Deliberate boundaries
+
+- Reference analysis, structural candidate generation, preset-level motion replay, per-shot fidelity evidence, Owner signoff and the desktop comparison workspace are implemented. Bespoke easing-curve reconstruction, true optical-flow recreation and Motion.md recreation remain later R2 steps.
+- The built-in Agent supports a validated exact-coverage re-segmentation pass in addition to treatment over existing shots. Template retrieval/code generation, repair-by-rendering and multi-step tool use remain later Agent milestones.
+- The OpenMotion adapter is read-only Motion.md mapping to Native film. OpenMotion Studio/MCP runtime, template-to-video and reusable-template generation are not embedded yet.
+- MotionGit protected packages are not unpacked or reverse-engineered. Only user-authorized external helper integration belongs in a future adapter.
+- Browser-based performance collection, full cheat bump/learn-from/persona workflows and direct platform upload are not part of this backend.
+- macOS Apple Silicon is the first target. Windows/Linux packaging is not implemented.
+
+## Security
+
+- Bind to loopback and use a per-launch token; never expose the backend to a LAN.
+- Keep provider keys in the local secret store or process environment, never in the repository.
+- Do not render untrusted HTML templates in a privileged context.
+- Report vulnerabilities privately through [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,23 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+.openstudio/
+*.log
+
+# Local secrets and machine state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.cer
+*.crt
+voices.json
+tmp/
+
+# Internal proof scripts contain machine-local media paths.
+scripts/e01-full.mjs
+scripts/e01-proof.mjs
