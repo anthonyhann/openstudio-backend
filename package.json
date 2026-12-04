@@ -24,6 +24,7 @@
     "mcp:dev": "tsx src/mcp.ts",
     "build": "tsc -p tsconfig.json && node scripts/copy-cover-assets.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "contract:export": "tsx scripts/export-openapi.ts",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts"
   },
   "dependencies": {

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { shotMotionSchema, shotReferenceSchema } from './reference/contract.js';
 import type { ReferenceState } from './reference/contract.js';
 
-export const CONTRACT_VERSION = '2026-12-03.1';
+export const CONTRACT_VERSION = '2026-12-04.1';
 export const FILM_SCHEMA = 'openstudio.film/1';
 export const PROJECT_SCHEMA = 'openstudio.project/1';
 
@@ -184,6 +184,27 @@ export const asrResultSchema = z.object({
 });
 export type AsrResult = z.infer<typeof asrResultSchema>;
 
+export const pronunciationEntrySchema = z.object({
+  from: z.string().trim().min(1).max(40),
+  to: z.string().trim().min(1).max(80),
+  note: z.string().trim().max(200).default(''),
+  enabled: z.boolean().default(true),
+});
+export type PronunciationEntry = z.infer<typeof pronunciationEntrySchema>;
+
+export const pronunciationLexiconSchema = z.object({
+  schema: z.literal('openstudio.pronunciation/1'),
+  entries: z.array(pronunciationEntrySchema).max(200).default([]),
+});
+export type PronunciationLexicon = z.infer<typeof pronunciationLexiconSchema>;
+
+export const pronunciationReplacementSchema = z.object({
+  from: z.string().min(1),
+  to: z.string().min(1),
+  count: z.number().int().positive(),
+});
+export type PronunciationReplacement = z.infer<typeof pronunciationReplacementSchema>;
+
 export const voiceTakeSchema = z.object({
   id: z.string().min(1),
   voiceTemplateId: z.string().min(1),
@@ -192,6 +213,10 @@ export const voiceTakeSchema = z.object({
   voiceId: z.string().min(1),
   text: z.string().min(1),
   textHash: z.string().min(1),
+  spokenText: z.string().optional(),
+  spokenTextHash: z.string().optional(),
+  lexiconHash: z.string().optional(),
+  pronunciation: z.array(pronunciationReplacementSchema).default([]),
   audioPath: z.string().min(1),
   audioSha: z.string().min(1),
   duration: z.number().positive(),
@@ -379,6 +404,8 @@ export type ProjectSnapshot = {
     catalog: VoiceTemplate[];
     selectedVoiceId: string | null;
     takes: VoiceTake[];
+    lexicon: PronunciationLexicon;
+    lexiconHash: string;
   };
   covers: {
     variants: CoverVariant[];

@@ -5,6 +5,7 @@ import type { VoiceTake, VoiceTemplate } from './contract.js';
 import { voiceTemplateSchema } from './contract.js';
 import { type ProjectStore } from './project-store.js';
 import { transcribeTake } from './asr.js';
+import { applyPronunciationLexicon, pronunciationSpeechHash } from './pronunciation.js';
 import { ensureDir, exists, now, run, sha256, uid } from './util.js';
 import { providerStatuses, synthesizeWithProvider, type ProviderSynthesis, type WordTiming } from './voice-providers.js';
 import {
@@ -253,6 +254,9 @@ export async function synthesizeVoice(
   if (manifest.currentRevision !== input.baseRevision) {
     throw Object.assign(new Error('revision conflict'), { statusCode: 409, currentRevision: manifest.currentRevision });
   }
+  const voiceState = await store.readVoice(id);
+  const applied = applyPronunciationLexicon(input.text, voiceState.lexicon);
+  const spokenText = applied.text;
   const catalog = await listVoiceCatalog();
   let voice = catalog.find((item) => item.id === input.voiceTemplateId);
   if (!voice && input.voiceTemplateId.startsWith('voicebox:')) {
@@ -272,11 +276,11 @@ export async function synthesizeVoice(
   });
   try {
     if (voice.provider === 'mock') {
-      await synthMock(input.text, output);
+      await synthMock(spokenText, output);
     } else if (voice.provider === 'voicebox') {
       const generated = await synthesizeWithVoicebox({
         voice,
-        text: input.text,
+        text: spokenText,
         output,
         onProgress: (state) => {
           store.emitEvent(id, 'voice.progress', {
@@ -296,11 +300,11 @@ export async function synthesizeVoice(
         output = renamed;
       }
     } else if (voice.provider === 'openfilm' && process.env.OPENSTUDIO_OPENFILM_VOICE_URL) {
-      await synthLocal(input.text, voice, output);
+      await synthLocal(spokenText, voice, output);
     } else {
       const temporary = store.path(id, `voice/${safeFile(takeId)}.provider`);
       try {
-        providerResult = await synthesizeWithProvider(voice.provider, voice, input.text, temporary);
+        providerResult = await synthesizeWithProvider(voice.provider, voice, spokenText, temporary);
       } catch (error) {
         const value = error instanceof Error ? error : new Error(String(error));
         if (!(value as Error & { statusCode?: number }).statusCode) {
@@ -329,7 +333,7 @@ export async function synthesizeVoice(
   });
   const asrArtifacts = await transcribeTake({
     audioPath: output,
-    text: input.text,
+    text: spokenText,
     duration,
     provider: voice.provider,
     model: voice.model,
@@ -357,7 +361,7 @@ export async function synthesizeVoice(
       `${JSON.stringify(
         {
           schema: 'openstudio.words/1',
-          text: input.text,
+          text: spokenText,
           duration,
           provider: voice.provider,
           model: voice.model,
@@ -378,7 +382,7 @@ export async function synthesizeVoice(
       `${JSON.stringify(
         asrArtifacts.words ?? {
           schema: 'openstudio.words/2',
-          text: input.text,
+          text: spokenText,
           duration,
           provider: voice.provider,
           model: voice.model,
@@ -402,6 +406,10 @@ export async function synthesizeVoice(
     voiceId: voice.voiceId,
     text: input.text,
     textHash: sha256(input.text),
+    spokenText,
+    spokenTextHash: sha256(spokenText),
+    lexiconHash: pronunciationSpeechHash(voiceState.lexicon),
+    pronunciation: applied.replacements,
     audioPath: rel,
     audioSha: sha256(await fs.readFile(output)),
     duration,
@@ -489,6 +497,7 @@ export async function importVoice(
     voiceId: 'owner',
     text: input.text,
     textHash: sha256(input.text),
+    pronunciation: [],
     audioPath: rel,
     audioSha: sha256(input.bytes),
     duration,
@@ -513,7 +522,7 @@ export async function refreshVoiceTakeAsr(store: ProjectStore, id: string, takeI
   }
   const artifacts = await transcribeTake({
     audioPath,
-    text: take.text,
+    text: take.spokenText ?? take.text,
     duration: take.duration,
     provider: take.provider,
     model: take.model,

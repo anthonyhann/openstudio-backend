@@ -1,0 +1,278 @@
+import { z } from 'zod';
+import {
+  CONTRACT_VERSION,
+  asrResultSchema,
+  candidateSchema,
+  contentPredictionSchema,
+  coverSelectionSchema,
+  coverVariantSchema,
+  gateRunSchema,
+  pronunciationEntrySchema,
+  pronunciationLexiconSchema,
+  projectManifestSchema,
+  renderResultSchema,
+  signoffSchema,
+  timelineSchema,
+  voiceTakeSchema,
+  voiceTemplateSchema,
+} from './contract.js';
+
+type JsonObject = Record<string, unknown>;
+
+function component(schema: z.ZodType): JsonObject {
+  const value = z.toJSONSchema(schema, {
+    target: 'draft-2020-12',
+    io: 'output',
+  }) as JsonObject;
+  delete value.$schema;
+  return value;
+}
+
+function jsonResponse(description: string, schema?: JsonObject) {
+  return {
+    description,
+    ...(schema
+      ? {
+          content: {
+            'application/json': { schema },
+          },
+        }
+      : {}),
+  };
+}
+
+function ref(name: string) {
+  return { $ref: `#/components/schemas/${name}` };
+}
+
+function operation(
+  tag: string,
+  summary: string,
+  responses: Record<string, unknown> = {
+    200: jsonResponse('Successful response.'),
+  },
+) {
+  return {
+    tags: [tag],
+    summary,
+    responses,
+  };
+}
+
+const projectResponse = {
+  200: jsonResponse('Project snapshot.', ref('ProjectSnapshot')),
+};
+
+export function createOpenApiDocument() {
+  const schemas: JsonObject = {
+    ProjectManifest: component(projectManifestSchema),
+    Timeline: component(timelineSchema),
+    VoiceTemplate: component(voiceTemplateSchema),
+    VoiceTake: component(voiceTakeSchema),
+    AsrResult: component(asrResultSchema),
+    PronunciationEntry: component(pronunciationEntrySchema),
+    PronunciationLexicon: component(pronunciationLexiconSchema),
+    CoverVariant: component(coverVariantSchema),
+    CoverSelection: component(coverSelectionSchema),
+    GateRun: component(gateRunSchema),
+    Signoff: component(signoffSchema),
+    RenderResult: component(renderResultSchema),
+    Candidate: component(candidateSchema),
+    ContentPrediction: component(contentPredictionSchema),
+    ProjectSnapshot: {
+      type: 'object',
+      description:
+        'The authoritative frontend read model. Files remain the source of truth; this object is assembled by ProjectStore.snapshot().',
+      required: [
+        'manifest',
+        'script',
+        'timeline',
+        'brand',
+        'voice',
+        'covers',
+        'gates',
+        'signoffs',
+        'render',
+        'candidates',
+        'operations',
+        'previews',
+        'reference',
+        'content',
+        'previewUrl',
+      ],
+      properties: {
+        manifest: ref('ProjectManifest'),
+        script: { type: 'string' },
+        timeline: ref('Timeline'),
+        brand: { type: 'object', additionalProperties: true },
+        voice: {
+          type: 'object',
+          required: ['catalog', 'selectedVoiceId', 'takes', 'lexicon', 'lexiconHash'],
+          properties: {
+            catalog: { type: 'array', items: ref('VoiceTemplate') },
+            selectedVoiceId: { type: ['string', 'null'] },
+            takes: { type: 'array', items: ref('VoiceTake') },
+            lexicon: ref('PronunciationLexicon'),
+            lexiconHash: { type: 'string' },
+          },
+        },
+        covers: {
+          type: 'object',
+          properties: {
+            variants: { type: 'array', items: ref('CoverVariant') },
+            selection: { anyOf: [ref('CoverSelection'), { type: 'null' }] },
+          },
+        },
+        gates: { type: 'array', items: ref('GateRun') },
+        signoffs: { type: 'array', items: ref('Signoff') },
+        render: { anyOf: [ref('RenderResult'), { type: 'null' }] },
+        candidates: { type: 'array', items: ref('Candidate') },
+        operations: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        previews: { type: 'object', additionalProperties: true },
+        reference: { type: 'object', additionalProperties: true },
+        content: { type: 'object', additionalProperties: true },
+        previewUrl: { type: 'string' },
+      },
+    },
+  };
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'OpenStudio Local API',
+      version: CONTRACT_VERSION,
+      description:
+        'Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.',
+      license: { name: 'MIT' },
+    },
+    servers: [{ url: 'http://127.0.0.1:4317' }],
+    security: [{ localToken: [] }],
+    tags: [
+      { name: 'system' },
+      { name: 'projects' },
+      { name: 'operations' },
+      { name: 'voice' },
+      { name: 'templates' },
+      { name: 'agent' },
+      { name: 'preview' },
+      { name: 'render' },
+      { name: 'covers' },
+      { name: 'gates' },
+      { name: 'content' },
+      { name: 'publish' },
+      { name: 'reference' },
+    ],
+    paths: {
+      '/api/v1/health': {
+        get: operation('system', 'Health, contract version and enabled features.'),
+      },
+      '/api/v1/diagnostics': {
+        get: operation('system', 'Local runtime diagnostics with secrets redacted.'),
+      },
+      '/api/v1/projects': {
+        get: operation('projects', 'List projects.'),
+        post: operation('projects', 'Create a project from title and script.'),
+      },
+      '/api/v1/projects/{id}': {
+        get: operation('projects', 'Read the complete project snapshot.', projectResponse),
+      },
+      '/api/v1/projects/{id}/script': {
+        post: operation('projects', 'Update script and rebuild the deterministic timeline.', projectResponse),
+      },
+      '/api/v1/projects/{id}/timeline': {
+        post: operation('projects', 'Update reversible timeline parameters.', projectResponse),
+      },
+      '/api/v1/projects/{id}/freeze': {
+        post: operation('projects', 'Freeze the script hash for downstream gates.', projectResponse),
+      },
+      '/api/v1/operations': {
+        post: operation('operations', 'Apply a human or agent operation through the shared gateway.'),
+      },
+      '/api/v1/voice/catalog': {
+        get: operation('voice', 'List local Voicebox, OpenFilm provider and configured catalog voices.'),
+      },
+      '/api/v1/voice/runtime': {
+        get: operation('voice', 'Report Voicebox and ASR runtime readiness.'),
+      },
+      '/api/v1/projects/{id}/voice/lexicon': {
+        get: operation('voice', 'Read the project pronunciation lexicon and affected takes.'),
+        put: operation('voice', 'Replace the project pronunciation lexicon.', projectResponse),
+      },
+      '/api/v1/projects/{id}/voice/lexicon/preview': {
+        post: operation('voice', 'Apply a draft lexicon to text without persisting it.'),
+      },
+      '/api/v1/projects/{id}/voice/synthesize': {
+        post: operation('voice', 'Synthesize one take with the selected provider and project lexicon.', {
+          200: jsonResponse('Created take and the new project revision.'),
+        }),
+      },
+      '/api/v1/projects/{id}/voice/takes/{takeId}/approve': {
+        post: operation('voice', 'Record the owner listening approval for a voice take.'),
+      },
+      '/api/v1/projects/{id}/voice/takes/{takeId}/asr': {
+        post: operation('voice', 'Re-run ASR and forced alignment for a take.'),
+      },
+      '/api/v1/templates': {
+        get: operation('templates', 'List template drivers and readiness.'),
+      },
+      '/api/v1/projects/{id}/templates/prepare': {
+        post: operation('templates', 'Prepare a template plan as an isolated candidate.'),
+      },
+      '/api/v1/projects/{id}/agent/storyboard': {
+        post: operation('agent', 'Generate a storyboard candidate from the current script.'),
+      },
+      '/api/v1/projects/{id}/previews': {
+        post: operation('preview', 'Render deterministic stills for the 3d preview gate.'),
+      },
+      '/api/v1/projects/{id}/previews/review': {
+        post: operation('preview', 'Record the human still-frame review.'),
+      },
+      '/api/v1/projects/{id}/render': {
+        get: operation('render', 'Read the latest render result.'),
+        post: operation('render', 'Render a fixed project revision.'),
+      },
+      '/api/v1/projects/{id}/covers': {
+        get: operation('covers', 'List cover variants.'),
+        post: operation('covers', 'Generate cover candidates for the approved final cut.'),
+      },
+      '/api/v1/projects/{id}/covers/{coverId}': {
+        post: operation('covers', 'Edit cover copy, look, source frame or evidence.'),
+      },
+      '/api/v1/projects/{id}/covers/select': {
+        post: operation('covers', 'Bind the owner-approved main cover and platform variants.'),
+      },
+      '/api/v1/projects/{id}/gates/run-all': {
+        post: operation('gates', 'Run all gates against the current revision.'),
+      },
+      '/api/v1/projects/{id}/gates/{gate}/run': {
+        post: operation('gates', 'Run one gate and persist evidence.'),
+      },
+      '/api/v1/projects/{id}/gates/{gate}/signoff': {
+        post: operation('gates', 'Record an owner signoff bound to a passing gate run.'),
+      },
+      '/api/v1/projects/{id}/content/predict': {
+        post: operation('content', 'Freeze an immutable blind prediction for the current hashes.'),
+      },
+      '/api/v1/projects/{id}/content/publish': {
+        post: operation('content', 'Register a manually published URL and start T+3 retro window.'),
+      },
+      '/api/v1/projects/{id}/publish/package': {
+        get: operation('publish', 'Read the latest publish package.'),
+        post: operation('publish', 'Build a platform publish package bound to the current signoff and cover.'),
+      },
+      '/api/v1/projects/{id}/preflight': {
+        get: operation('publish', 'Read pre-publish checks.'),
+      },
+    },
+    components: {
+      securitySchemes: {
+        localToken: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'x-openstudio-token',
+        },
+      },
+      schemas,
+    },
+  };
+}

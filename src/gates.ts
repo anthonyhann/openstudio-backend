@@ -59,6 +59,13 @@ export async function runGate(store: ProjectStore, id: string, gate: GateId): Pr
       pass('timeline-audio', timeline.voice?.src === approved.audioPath, timeline.voice?.src ?? 'none');
       pass('duration', approved.duration > 0, `${approved.duration.toFixed(3)}s`);
       pass(
+        'lexicon-current',
+        !approved.lexiconHash || approved.lexiconHash === voice.lexiconHash,
+        approved.lexiconHash
+          ? `${approved.lexiconHash.slice(0, 12)} / current ${voice.lexiconHash.slice(0, 12)}`
+          : 'legacy take without lexicon hash',
+      );
+      pass(
         'asr-run',
         approved.asr?.status === 'pass',
         approved.asr?.status ?? 'ASR has not been run',

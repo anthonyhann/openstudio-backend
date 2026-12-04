@@ -11,6 +11,7 @@ import {
   type PreviewReview,
   type ProjectManifest,
   type ProjectSnapshot,
+  type PronunciationLexicon,
   type RenderResult,
   type Signoff,
   type Stage,
@@ -29,6 +30,12 @@ import {
 } from './contract.js';
 import { PROJECT_SCHEMA } from './contract.js';
 import { filmHtml, normalizeScript, retimeTimeline, timelineFromScript, validateTimeline } from './film.js';
+import {
+  applyPronunciationLexicon,
+  EMPTY_PRONUNCIATION_LEXICON,
+  normalizePronunciationLexicon,
+  pronunciationSpeechHash,
+} from './pronunciation.js';
 import {
   referenceAnalysisSchema,
   referenceFidelityReportSchema,
@@ -74,6 +81,7 @@ type Mutation = {
   voice?: {
     selectedVoiceId?: string | null;
     takes?: VoiceTake[];
+    lexicon?: PronunciationLexicon;
   };
   locks?: ProjectManifest['locks'];
   frozen?: Partial<ProjectManifest['frozen']>;
@@ -90,6 +98,7 @@ type UndoState = {
   voice: {
     takes: VoiceTake[];
     selectedVoiceId: string | null;
+    lexicon: PronunciationLexicon;
   };
 };
 
@@ -242,6 +251,7 @@ export class ProjectStore {
     await writeJson(join(dir, 'brand', 'brand.json'), brand);
     await writeJson(join(dir, 'voice', 'takes.json'), []);
     await writeJson(join(dir, 'voice', 'selection.json'), { voiceTemplateId: null });
+    await writeJson(join(dir, 'voice', 'lexicon.json'), EMPTY_PRONUNCIATION_LEXICON);
     await writeJson(join(dir, 'covers', 'variants.json'), []);
     await writeJson(join(dir, 'covers', 'selection.json'), null);
     await writeJson(join(dir, '.studio', 'signoffs.json'), []);
@@ -575,10 +585,40 @@ This equal-weight formula is a temporary cold-start prior. After five published 
     const selection = await readJson<{ voiceTemplateId?: string | null }>(this.path(id, 'voice', 'selection.json'), {
       voiceTemplateId: null,
     });
+    const lexicon = normalizePronunciationLexicon(
+      await readJson<unknown>(this.path(id, 'voice', 'lexicon.json'), EMPTY_PRONUNCIATION_LEXICON),
+    );
     return {
       takes: takes.map((value) => voiceTakeSchema.parse(value)),
       selectedVoiceId: selection.voiceTemplateId ?? null,
+      lexicon,
+      lexiconHash: pronunciationSpeechHash(lexicon),
     };
+  }
+
+  async setPronunciationLexicon(
+    id: string,
+    options: {
+      baseRevision: string;
+      actor: { kind: 'human' | 'agent'; id: string };
+      lexicon: PronunciationLexicon;
+    },
+  ) {
+    const lexicon = normalizePronunciationLexicon(options.lexicon);
+    const voice = await this.readVoice(id);
+    const takes = voice.takes.map((take) => {
+      if (take.voiceTemplateId.startsWith('imported:')) return take;
+      const beforeText = take.spokenText ?? take.text;
+      const afterText = applyPronunciationLexicon(take.text, lexicon).text;
+      if (afterText === beforeText) return take;
+      return { ...take, status: 'stale' as const };
+    });
+    return this.mutate(id, {
+      baseRevision: options.baseRevision,
+      actor: options.actor,
+      intent: 'update pronunciation lexicon',
+      mutation: { voice: { takes, lexicon } },
+    });
   }
 
   async readContent(id: string) {
@@ -693,6 +733,7 @@ This equal-weight formula is a temporary cold-start prior. After five published 
     const customFilm = Boolean(timeline.custom);
     const brand = await readJson<Record<string, unknown>>(this.path(id, 'brand', 'brand.json'), {});
     const beforeVoice = await this.readVoice(id);
+    let lexicon = beforeVoice.lexicon;
     const beforeState: UndoState = {
       title: manifest.title,
       stage: manifest.stage,
@@ -776,11 +817,15 @@ This equal-weight formula is a temporary cold-start prior. After five published 
     if (options.mutation.voice?.selectedVoiceId !== undefined) {
       changed.push('voice/selection.json');
     }
+    if (options.mutation.voice?.lexicon !== undefined) {
+      lexicon = normalizePronunciationLexicon(options.mutation.voice.lexicon);
+      changed.push('voice/lexicon.json');
+    }
 
     if (!changed.length) return this.snapshot(id);
     validateTimeline(timeline);
     nextManifest.updatedAt = now();
-    const revision = await this.computeRevision(dir, nextManifest, { script, timeline, brand });
+    const revision = await this.computeRevision(dir, nextManifest, { script, timeline, brand, lexicon });
     nextManifest.currentRevision = revision;
     const operationId = uid();
     const receipt: OperationReceipt = {
@@ -819,6 +864,10 @@ This equal-weight formula is a temporary cold-start prior. After five published 
                     ? options.mutation.voice.selectedVoiceId
                     : beforeVoice.selectedVoiceId,
               }, null, 2)}\n`,
+            },
+            {
+              path: 'voice/lexicon.json',
+              data: `${JSON.stringify(lexicon, null, 2)}\n`,
             },
           ]
         : []),
@@ -1186,10 +1235,20 @@ This equal-weight formula is a temporary cold-start prior. After five published 
   private async computeRevision(
     dir: string,
     manifest: ProjectManifest,
-    docs: { script: string; timeline: Timeline; brand: Record<string, unknown> },
+    docs: {
+      script: string;
+      timeline: Timeline;
+      brand: Record<string, unknown>;
+      lexicon?: PronunciationLexicon;
+    },
   ) {
     const takes = await readJson<unknown[]>(join(dir, 'voice', 'takes.json'), []);
     const selection = await readJson<unknown>(join(dir, 'voice', 'selection.json'), {});
+    const lexicon =
+      docs.lexicon ??
+      normalizePronunciationLexicon(
+        await readJson<unknown>(join(dir, 'voice', 'lexicon.json'), EMPTY_PRONUNCIATION_LEXICON),
+      );
     return sha256(
       JSON.stringify({
         title: manifest.title,
@@ -1200,6 +1259,7 @@ This equal-weight formula is a temporary cold-start prior. After five published 
         brand: docs.brand,
         takes,
         voice: selection,
+        pronunciation: pronunciationSpeechHash(lexicon),
       }),
     );
   }

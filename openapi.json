@@ -1,0 +1,2413 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenStudio Local API",
+    "version": "2026-12-04.1",
+    "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:4317"
+    }
+  ],
+  "security": [
+    {
+      "localToken": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "system"
+    },
+    {
+      "name": "projects"
+    },
+    {
+      "name": "operations"
+    },
+    {
+      "name": "voice"
+    },
+    {
+      "name": "templates"
+    },
+    {
+      "name": "agent"
+    },
+    {
+      "name": "preview"
+    },
+    {
+      "name": "render"
+    },
+    {
+      "name": "covers"
+    },
+    {
+      "name": "gates"
+    },
+    {
+      "name": "content"
+    },
+    {
+      "name": "publish"
+    },
+    {
+      "name": "reference"
+    }
+  ],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health, contract version and enabled features.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/diagnostics": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Local runtime diagnostics with secrets redacted.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List projects.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create a project from title and script.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read the complete project snapshot.",
+        "responses": {
+          "200": {
+            "description": "Project snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/script": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Update script and rebuild the deterministic timeline.",
+        "responses": {
+          "200": {
+            "description": "Project snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/timeline": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Update reversible timeline parameters.",
+        "responses": {
+          "200": {
+            "description": "Project snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/freeze": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Freeze the script hash for downstream gates.",
+        "responses": {
+          "200": {
+            "description": "Project snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations": {
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Apply a human or agent operation through the shared gateway.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/voice/catalog": {
+      "get": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "List local Voicebox, OpenFilm provider and configured catalog voices.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/voice/runtime": {
+      "get": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Report Voicebox and ASR runtime readiness.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/voice/lexicon": {
+      "get": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Read the project pronunciation lexicon and affected takes.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Replace the project pronunciation lexicon.",
+        "responses": {
+          "200": {
+            "description": "Project snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/voice/lexicon/preview": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Apply a draft lexicon to text without persisting it.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/voice/synthesize": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Synthesize one take with the selected provider and project lexicon.",
+        "responses": {
+          "200": {
+            "description": "Created take and the new project revision."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/voice/takes/{takeId}/approve": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Record the owner listening approval for a voice take.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/voice/takes/{takeId}/asr": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Re-run ASR and forced alignment for a take.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/templates": {
+      "get": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "List template drivers and readiness.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/templates/prepare": {
+      "post": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Prepare a template plan as an isolated candidate.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/agent/storyboard": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Generate a storyboard candidate from the current script.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/previews": {
+      "post": {
+        "tags": [
+          "preview"
+        ],
+        "summary": "Render deterministic stills for the 3d preview gate.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/previews/review": {
+      "post": {
+        "tags": [
+          "preview"
+        ],
+        "summary": "Record the human still-frame review.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/render": {
+      "get": {
+        "tags": [
+          "render"
+        ],
+        "summary": "Read the latest render result.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "render"
+        ],
+        "summary": "Render a fixed project revision.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/covers": {
+      "get": {
+        "tags": [
+          "covers"
+        ],
+        "summary": "List cover variants.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "covers"
+        ],
+        "summary": "Generate cover candidates for the approved final cut.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/covers/{coverId}": {
+      "post": {
+        "tags": [
+          "covers"
+        ],
+        "summary": "Edit cover copy, look, source frame or evidence.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/covers/select": {
+      "post": {
+        "tags": [
+          "covers"
+        ],
+        "summary": "Bind the owner-approved main cover and platform variants.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/gates/run-all": {
+      "post": {
+        "tags": [
+          "gates"
+        ],
+        "summary": "Run all gates against the current revision.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/gates/{gate}/run": {
+      "post": {
+        "tags": [
+          "gates"
+        ],
+        "summary": "Run one gate and persist evidence.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/gates/{gate}/signoff": {
+      "post": {
+        "tags": [
+          "gates"
+        ],
+        "summary": "Record an owner signoff bound to a passing gate run.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/content/predict": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Freeze an immutable blind prediction for the current hashes.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/content/publish": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Register a manually published URL and start T+3 retro window.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/publish/package": {
+      "get": {
+        "tags": [
+          "publish"
+        ],
+        "summary": "Read the latest publish package.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "publish"
+        ],
+        "summary": "Build a platform publish package bound to the current signoff and cover.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/preflight": {
+      "get": {
+        "tags": [
+          "publish"
+        ],
+        "summary": "Read pre-publish checks.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "localToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-openstudio-token"
+      }
+    },
+    "schemas": {
+      "ProjectManifest": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.project/1"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "script",
+              "storyboard",
+              "voice",
+              "look",
+              "review",
+              "cover",
+              "predict",
+              "publish"
+            ]
+          },
+          "format": {
+            "type": "object",
+            "properties": {
+              "aspect": {
+                "type": "string",
+                "enum": [
+                  "9:16",
+                  "16:9",
+                  "1:1"
+                ]
+              },
+              "width": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "height": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "fps": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              },
+              "language": {
+                "type": "string",
+                "const": "zh"
+              }
+            },
+            "required": [
+              "aspect",
+              "width",
+              "height",
+              "fps",
+              "language"
+            ],
+            "additionalProperties": false
+          },
+          "currentRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "locks": {
+            "type": "object",
+            "properties": {
+              "shots": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "tracks": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "elements": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "covers": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "shots",
+              "tracks",
+              "elements",
+              "covers"
+            ],
+            "additionalProperties": false
+          },
+          "frozen": {
+            "default": {},
+            "type": "object",
+            "properties": {
+              "scriptHash": {
+                "type": "string"
+              },
+              "storyboardHash": {
+                "type": "string"
+              },
+              "renderHash": {
+                "type": "string"
+              },
+              "coverHash": {
+                "type": "string"
+              },
+              "titleHash": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "id",
+          "title",
+          "stage",
+          "format",
+          "currentRevision",
+          "locks",
+          "frozen",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Timeline": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.film/1"
+          },
+          "width": {
+            "default": 1080,
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 4096
+          },
+          "height": {
+            "default": 1920,
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 4096
+          },
+          "fps": {
+            "default": 30,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "duration": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "shots": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "t0": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "t1": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "kicker": {
+                  "default": "",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "body": {
+                  "default": "",
+                  "type": "string"
+                },
+                "caption": {
+                  "default": "",
+                  "type": "string"
+                },
+                "accent": {
+                  "default": "#ff7a45",
+                  "type": "string"
+                },
+                "layout": {
+                  "default": "statement",
+                  "type": "string",
+                  "enum": [
+                    "statement",
+                    "evidence",
+                    "list",
+                    "quote"
+                  ]
+                },
+                "look": {
+                  "default": "signal",
+                  "type": "string",
+                  "enum": [
+                    "signal",
+                    "editorial",
+                    "paper",
+                    "terminal"
+                  ]
+                },
+                "motion": {
+                  "type": "object",
+                  "properties": {
+                    "preset": {
+                      "type": "string",
+                      "enum": [
+                        "hold",
+                        "drift",
+                        "slide-left",
+                        "slide-right",
+                        "rise",
+                        "push",
+                        "reveal",
+                        "pulse",
+                        "mixed"
+                      ]
+                    },
+                    "intensity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "duration": {
+                      "type": "number",
+                      "minimum": 0.1,
+                      "maximum": 2
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "left",
+                        "right",
+                        "up",
+                        "down",
+                        "mixed"
+                      ]
+                    },
+                    "transitionIn": {
+                      "type": "string",
+                      "enum": [
+                        "cut",
+                        "fade",
+                        "dissolve"
+                      ]
+                    },
+                    "transitionOut": {
+                      "type": "string",
+                      "enum": [
+                        "cut",
+                        "fade",
+                        "dissolve"
+                      ]
+                    },
+                    "transitionDuration": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "preset",
+                    "intensity",
+                    "duration",
+                    "direction",
+                    "transitionIn",
+                    "transitionOut",
+                    "transitionDuration"
+                  ],
+                  "additionalProperties": false
+                },
+                "reference": {
+                  "type": "object",
+                  "properties": {
+                    "referenceShotIds": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "sourceT0": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "sourceT1": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "matchConfidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "referenceShotIds",
+                    "sourceT0",
+                    "sourceT1",
+                    "matchConfidence"
+                  ],
+                  "additionalProperties": false
+                },
+                "chapter": {
+                  "type": "string"
+                },
+                "visual": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "id",
+                "t0",
+                "t1",
+                "kicker",
+                "title",
+                "body",
+                "caption",
+                "accent",
+                "layout",
+                "look"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "overrides": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "src": {
+                "type": "string",
+                "minLength": 1
+              },
+              "volume": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "src"
+            ],
+            "additionalProperties": false
+          },
+          "music": {
+            "type": "object",
+            "properties": {
+              "src": {
+                "type": "string",
+                "minLength": 1
+              },
+              "volume": {
+                "default": 0.18,
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2
+              },
+              "fadeIn": {
+                "default": 0.5,
+                "type": "number",
+                "minimum": 0
+              },
+              "fadeOut": {
+                "default": 1.2,
+                "type": "number",
+                "minimum": 0
+              },
+              "duck": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "src",
+              "volume",
+              "fadeIn",
+              "fadeOut",
+              "duck"
+            ],
+            "additionalProperties": false
+          },
+          "sfx": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "src": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "at": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volume": {
+                  "default": 0.8,
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2
+                }
+              },
+              "required": [
+                "src",
+                "at",
+                "volume"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "custom": {
+            "type": "object",
+            "properties": {
+              "adapter": {
+                "type": "string",
+                "const": "html"
+              },
+              "entry": {
+                "type": "string",
+                "minLength": 1
+              },
+              "driver": {
+                "default": "custom-html",
+                "type": "string"
+              },
+              "htmlHash": {
+                "type": "string"
+              },
+              "assetHashes": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "adapter",
+              "entry",
+              "driver",
+              "assetHashes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "width",
+          "height",
+          "fps",
+          "duration",
+          "title",
+          "shots",
+          "overrides",
+          "sfx"
+        ],
+        "additionalProperties": false
+      },
+      "VoiceTemplate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "voicebox",
+              "elevenlabs",
+              "inworld",
+              "cartesia",
+              "doubao",
+              "azure",
+              "google",
+              "openfilm",
+              "mock"
+            ]
+          },
+          "voiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "default": "",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "preset",
+              "cloud-clone",
+              "local-clone"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "language": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gender": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "sampleUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "wordTimings": {
+                "default": false,
+                "type": "boolean"
+              },
+              "cloning": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "wordTimings",
+              "cloning"
+            ],
+            "additionalProperties": false
+          },
+          "authSource": {
+            "type": "string",
+            "enum": [
+              "builtin-catalog",
+              "user-key",
+              "openfilm-account",
+              "local",
+              "test"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "voiceId",
+          "model",
+          "kind",
+          "name",
+          "language",
+          "tags",
+          "description",
+          "capabilities",
+          "authSource"
+        ],
+        "additionalProperties": false
+      },
+      "VoiceTake": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "voiceTemplateId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "default": "",
+            "type": "string"
+          },
+          "voiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "textHash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "spokenText": {
+            "type": "string"
+          },
+          "spokenTextHash": {
+            "type": "string"
+          },
+          "lexiconHash": {
+            "type": "string"
+          },
+          "pronunciation": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "audioPath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "audioSha": {
+            "type": "string",
+            "minLength": 1
+          },
+          "duration": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "wordTimingsPath": {
+            "default": "",
+            "type": "string"
+          },
+          "timingSource": {
+            "default": "manual",
+            "type": "string",
+            "enum": [
+              "provider",
+              "asr",
+              "manual"
+            ]
+          },
+          "asrCer": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asr": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "fail",
+                  "not_run"
+                ]
+              },
+              "engine": {
+                "default": "whisper.cpp",
+                "type": "string"
+              },
+              "model": {
+                "default": "",
+                "type": "string"
+              },
+              "text": {
+                "default": "",
+                "type": "string"
+              },
+              "cer": {
+                "type": "number",
+                "minimum": 0
+              },
+              "coverage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "units": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "error": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "engine",
+              "model",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "default": "draft",
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "stale"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "voiceTemplateId",
+          "provider",
+          "model",
+          "voiceId",
+          "text",
+          "textHash",
+          "pronunciation",
+          "audioPath",
+          "audioSha",
+          "duration",
+          "wordTimingsPath",
+          "timingSource",
+          "asrCer",
+          "status",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AsrResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "not_run"
+            ]
+          },
+          "engine": {
+            "default": "whisper.cpp",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "type": "string"
+          },
+          "cer": {
+            "type": "number",
+            "minimum": 0
+          },
+          "coverage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "units": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "engine",
+          "model",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "PronunciationEntry": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "note": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "note",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "PronunciationLexicon": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.pronunciation/1"
+          },
+          "entries": {
+            "default": [],
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "note": {
+                  "default": "",
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "enabled": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "note",
+                "enabled"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schema",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "CoverVariant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "renderHash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "douyin",
+              "bilibili",
+              "channels",
+              "xiaohongshu",
+              "x",
+              "youtube"
+            ]
+          },
+          "width": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "height": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "frame"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "kind",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "project-image"
+                  },
+                  "sha": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "sha"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "generated"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "sha": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "prompt",
+                  "sha"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "color"
+                  },
+                  "css": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "css"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "lookId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "html": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "default": "draft",
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "rejected"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "properties": {
+              "titleMatches": {
+                "type": "boolean"
+              },
+              "textOverflow": {
+                "type": "boolean"
+              },
+              "safeArea": {
+                "type": "boolean"
+              },
+              "dimensions": {
+                "type": "boolean"
+              },
+              "placeholder": {
+                "type": "boolean"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "evidence": {
+                "type": "boolean"
+              },
+              "lintErrors": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "lintWarnings": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "titleMatches",
+              "textOverflow",
+              "safeArea",
+              "dimensions",
+              "placeholder",
+              "passed",
+              "lintErrors",
+              "lintWarnings"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "projectRevision",
+          "renderHash",
+          "platform",
+          "width",
+          "height",
+          "source",
+          "lookId",
+          "title",
+          "file",
+          "html",
+          "hash",
+          "status",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "CoverSelection": {
+        "type": "object",
+        "properties": {
+          "main": {
+            "type": "string",
+            "minLength": 1
+          },
+          "byPlatform": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "approvedBy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "approvedAt": {
+            "type": "string"
+          },
+          "boundRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "boundRenderHash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "boundCoverHash": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "main",
+          "byPlatform",
+          "approvedBy",
+          "approvedAt",
+          "boundRevision",
+          "boundRenderHash",
+          "boundCoverHash"
+        ],
+        "additionalProperties": false
+      },
+      "GateRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "gate": {
+            "type": "string",
+            "enum": [
+              "G0",
+              "G1",
+              "G2",
+              "G3",
+              "G4",
+              "G5",
+              "G6",
+              "G7",
+              "G8"
+            ]
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "blocked",
+              "not_run"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pass",
+                    "fail",
+                    "blocked",
+                    "not_run"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "status",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "toolVersion": {
+            "type": "string"
+          },
+          "inputHashes": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "gate",
+          "revision",
+          "status",
+          "checks",
+          "toolVersion",
+          "inputHashes",
+          "evidence",
+          "startedAt",
+          "endedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Signoff": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "gateRunId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "const": "owner"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "boundRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "boundHashes": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "gateRunId",
+          "actorId",
+          "role",
+          "statement",
+          "boundRevision",
+          "boundHashes",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "RenderResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "output": {
+            "default": "",
+            "type": "string"
+          },
+          "outputHash": {
+            "default": "",
+            "type": "string"
+          },
+          "width": {
+            "default": 0,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "height": {
+            "default": 0,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "fps": {
+            "default": 0,
+            "type": "number"
+          },
+          "duration": {
+            "default": 0,
+            "type": "number"
+          },
+          "hasAudio": {
+            "default": false,
+            "type": "boolean"
+          },
+          "bytes": {
+            "default": 0,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "checks": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "status",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "error": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "status",
+          "output",
+          "outputHash",
+          "width",
+          "height",
+          "fps",
+          "duration",
+          "hasAudio",
+          "bytes",
+          "checks",
+          "startedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Candidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baseRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "acceptedRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "branchRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "shotIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "generating",
+              "ready",
+              "conflict",
+              "accepted",
+              "rejected"
+            ]
+          },
+          "origin": {
+            "default": "manual",
+            "type": "string",
+            "enum": [
+              "manual",
+              "reference",
+              "agent",
+              "template"
+            ]
+          },
+          "referencePlanHash": {
+            "type": "string"
+          },
+          "agentRunId": {
+            "type": "string"
+          },
+          "templateBinding": {
+            "type": "object",
+            "properties": {
+              "templateId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "adapter": {
+                "type": "string",
+                "enum": [
+                  "native",
+                  "motiongit",
+                  "openmotion"
+                ]
+              },
+              "planHash": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceHash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "templateId",
+              "adapter",
+              "planHash"
+            ],
+            "additionalProperties": false
+          },
+          "preview": {
+            "default": "",
+            "type": "string"
+          },
+          "diff": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "baseRevision",
+          "branchRevision",
+          "shotIds",
+          "status",
+          "origin",
+          "preview",
+          "diff",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "ContentPrediction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scriptHash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "videoHash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "coverHash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "titleHash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rubricVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confidence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prediction": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "immutableAt": {
+            "type": "string"
+          },
+          "publish": {
+            "type": "object",
+            "properties": {
+              "platform": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "publishedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "platform",
+              "url",
+              "publishedAt"
+            ],
+            "additionalProperties": false
+          },
+          "retro": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "scriptHash",
+          "videoHash",
+          "coverHash",
+          "titleHash",
+          "rubricVersion",
+          "confidence",
+          "prediction",
+          "immutableAt"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectSnapshot": {
+        "type": "object",
+        "description": "The authoritative frontend read model. Files remain the source of truth; this object is assembled by ProjectStore.snapshot().",
+        "required": [
+          "manifest",
+          "script",
+          "timeline",
+          "brand",
+          "voice",
+          "covers",
+          "gates",
+          "signoffs",
+          "render",
+          "candidates",
+          "operations",
+          "previews",
+          "reference",
+          "content",
+          "previewUrl"
+        ],
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/ProjectManifest"
+          },
+          "script": {
+            "type": "string"
+          },
+          "timeline": {
+            "$ref": "#/components/schemas/Timeline"
+          },
+          "brand": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "voice": {
+            "type": "object",
+            "required": [
+              "catalog",
+              "selectedVoiceId",
+              "takes",
+              "lexicon",
+              "lexiconHash"
+            ],
+            "properties": {
+              "catalog": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/VoiceTemplate"
+                }
+              },
+              "selectedVoiceId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "takes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/VoiceTake"
+                }
+              },
+              "lexicon": {
+                "$ref": "#/components/schemas/PronunciationLexicon"
+              },
+              "lexiconHash": {
+                "type": "string"
+              }
+            }
+          },
+          "covers": {
+            "type": "object",
+            "properties": {
+              "variants": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CoverVariant"
+                }
+              },
+              "selection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CoverSelection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GateRun"
+            }
+          },
+          "signoffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Signoff"
+            }
+          },
+          "render": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RenderResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "previews": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "reference": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "previewUrl": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

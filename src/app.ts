@@ -30,6 +30,11 @@ import {
 } from './util.js';
 import { importVoice, listVoiceCatalog, refreshVoiceTakeAsr, synthesizeVoice } from './voice.js';
 import { providerStatuses } from './voice-providers.js';
+import {
+  applyPronunciationLexicon,
+  normalizePronunciationLexicon,
+  pronunciationSpeechHash,
+} from './pronunciation.js';
 import { setSecret, type SecretName } from './secrets.js';
 import { TaskQueue, defaultTaskFile } from './task-queue.js';
 import { analyzeReference, importReference, readReferenceReport } from './reference/analyze.js';
@@ -50,6 +55,7 @@ import {
   removeTemplateLibraryEntry,
 } from './template-drivers/service.js';
 import { collectDiagnostics } from './diagnostics.js';
+import { createOpenApiDocument } from './openapi.js';
 import { buildPreflight } from './preflight.js';
 import { asrStatus, triggerAsrModelDownload } from './asr.js';
 import {
@@ -131,7 +137,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     file: process.env.NODE_ENV === 'test' ? undefined : defaultTaskFile(),
   });
   await tasks.init();
-  await app.register(cors, { origin: true });
+  await app.register(cors, {
+    origin: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'content-type',
+      'x-openstudio-token',
+      'x-openstudio-filename',
+    ],
+  });
   const referenceBodyLimit = 512 * 1024 * 1024;
   app.addContentTypeParser(
     'application/octet-stream',
@@ -177,12 +191,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     product: 'OpenStudio',
     contractVersion: CONTRACT_VERSION,
-    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'asr', 'templates', 'template-library', 'custom-film', 'reference', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics'],
+    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'custom-film', 'reference', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
     chrome: process.env.OPENSTUDIO_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     voiceProviders: ['voicebox', 'openfilm providers', 'mock in test'],
   }));
 
   app.get('/api/v1/tasks', async () => tasks.status());
+
+  app.get('/api/v1/openapi.json', async () => createOpenApiDocument());
 
   app.get('/api/v1/diagnostics', async () => collectDiagnostics(store, tasks));
 
@@ -734,6 +750,66 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         mode: body.mode,
       }),
     );
+  });
+
+  app.get('/api/v1/projects/:id/voice/lexicon', async (request) => {
+    const { id } = request.params as { id: string };
+    const voice = await store.readVoice(id);
+    return {
+      lexicon: voice.lexicon,
+      hash: voice.lexiconHash,
+      affectedTakes: voice.takes
+        .filter((take) => {
+          if (take.voiceTemplateId.startsWith('imported:')) return false;
+          return applyPronunciationLexicon(take.text, voice.lexicon).text !== (take.spokenText ?? take.text);
+        })
+        .map((take) => take.id),
+    };
+  });
+
+  app.put('/api/v1/projects/:id/voice/lexicon', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as {
+      baseRevision?: string;
+      lexicon?: unknown;
+      actor?: string;
+      kind?: 'human' | 'agent';
+    };
+    if (!body.baseRevision || body.lexicon === undefined) {
+      throw Object.assign(new Error('baseRevision and lexicon required'), { statusCode: 400 });
+    }
+    const lexicon = normalizePronunciationLexicon(body.lexicon);
+    const before = await store.readVoice(id);
+    const affectedTakes = before.takes
+      .filter((take) => {
+        if (take.voiceTemplateId.startsWith('imported:')) return false;
+        const spoken = applyPronunciationLexicon(take.text, lexicon).text;
+        return spoken !== (take.spokenText ?? take.text);
+      })
+      .map((take) => take.id);
+    const snapshot = await store.setPronunciationLexicon(id, {
+      baseRevision: body.baseRevision,
+      actor: body.kind === 'agent' ? agent(body.actor) : human(body.actor),
+      lexicon,
+    });
+    return { snapshot, lexicon, hash: snapshot.voice.lexiconHash, affectedTakes };
+  });
+
+  app.post('/api/v1/projects/:id/voice/lexicon/preview', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { text?: string; lexicon?: unknown };
+    if (body.text === undefined || body.lexicon === undefined) {
+      throw Object.assign(new Error('text and lexicon required'), { statusCode: 400 });
+    }
+    await store.readManifest(id);
+    const lexicon = normalizePronunciationLexicon(body.lexicon);
+    const applied = applyPronunciationLexicon(body.text, lexicon);
+    return {
+      original: body.text,
+      spokenText: applied.text,
+      replacements: applied.replacements,
+      hash: pronunciationSpeechHash(lexicon),
+    };
   });
 
   app.post('/api/v1/projects/:id/voice/synthesize', async (request) => {
