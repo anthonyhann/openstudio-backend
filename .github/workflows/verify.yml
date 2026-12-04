@@ -26,7 +26,7 @@ jobs:
       - run: npm run build
 
   integration:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 30
     env:
       OPENSTUDIO_ALLOW_MOCK: "1"
