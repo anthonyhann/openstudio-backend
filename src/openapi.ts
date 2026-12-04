@@ -18,6 +18,7 @@ import {
 } from './contract.js';
 import { referenceStructureReportSchema } from './reference/structure.js';
 import { templateRankingReportSchema } from './template-ranking.js';
+import { templateAutoFitReportSchema } from './template-auto-fit.js';
 
 type JsonObject = Record<string, unknown>;
 
@@ -82,6 +83,7 @@ export function createOpenApiDocument() {
     Candidate: component(candidateSchema),
     ContentPrediction: component(contentPredictionSchema),
     TemplateRankingReport: component(templateRankingReportSchema),
+    TemplateAutoFitReport: component(templateAutoFitReportSchema),
     ReferenceStructureReport: component(referenceStructureReportSchema),
     ProjectSnapshot: {
       type: 'object',
@@ -235,6 +237,12 @@ export function createOpenApiDocument() {
         get: operation(
           'templates',
           'Rank templates against the current timeline or reference plan with hard capacity filtering.',
+        ),
+      },
+      '/api/v1/projects/{id}/templates/auto-fit': {
+        post: operation(
+          'templates',
+          'Apply a ranked template, split overflowing shots and create an isolated candidate.',
         ),
       },
       '/api/v1/projects/{id}/reference/structure-report': {

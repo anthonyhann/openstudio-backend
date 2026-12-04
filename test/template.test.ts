@@ -337,3 +337,113 @@ test('shot capacity is a hard filter for prepare and G3', async () => {
   );
   await app.close();
 });
+
+test('auto-fit splits overflowing shots without changing narration or total duration', async () => {
+  const { app } = await setup();
+  const narration =
+    '这是第一句用于验证自动拆镜不会删除文稿。'.repeat(6);
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '自动适配',
+    script: narration,
+  });
+  const id = created.json.manifest.id;
+  const timeline = structuredClone(created.json.timeline);
+  const source = timeline.shots[0];
+  timeline.shots = [
+    {
+      ...source,
+      id: 's1',
+      t0: 0,
+      t1: 8,
+      title: '一个明显超过标题容量的超长标题'.repeat(3),
+      body: '一段明显超过正文容量的屏幕文字'.repeat(10),
+      caption: narration,
+    },
+  ];
+  timeline.duration = 8;
+  const updated = await api(app, 'POST', `/api/v1/projects/${id}/timeline`, {
+    baseRevision: created.json.manifest.currentRevision,
+    timeline,
+  });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+
+  const fitted = await api(app, 'POST', `/api/v1/projects/${id}/templates/auto-fit`, {
+    baseRevision: updated.json.manifest.currentRevision,
+    templateId: 'native:signal',
+  });
+  assert.equal(fitted.status, 200, JSON.stringify(fitted.json));
+  assert.equal(fitted.json.report.status, 'ready', JSON.stringify(fitted.json.report));
+  assert.equal(fitted.json.report.before.overflowShots, 1);
+  assert.ok(fitted.json.report.after.shots > 1);
+  assert.ok(fitted.json.report.after.splitShots >= 1);
+  assert.ok(Math.abs(fitted.json.report.after.duration - 8) < 0.002);
+  assert.ok(fitted.json.candidate);
+  assert.equal(fitted.json.candidate.origin, 'template');
+  assert.equal(fitted.json.candidate.templateBinding.adapter, 'native');
+  assert.equal(fitted.json.candidate.templateBinding.planHash.length, 64);
+  const split = fitted.json.report.splits.find((item: any) => item.sourceShotId === 's1');
+  assert.equal(split.split, true);
+  assert.ok(split.childShotIds.length > 1);
+
+  const accepted = await api(
+    app,
+    'POST',
+    `/api/v1/projects/${id}/candidates/${fitted.json.candidate.id}/accept`,
+  );
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  assert.ok(Math.abs(accepted.json.timeline.duration - 8) < 0.002);
+  assert.equal(accepted.json.timeline.shots.length, split.childShotIds.length);
+  const acceptedById = new Map(
+    accepted.json.timeline.shots.map((shot: any) => [shot.id, shot]),
+  );
+  const rejoined = split.childShotIds
+    .map((shotId: string) => acceptedById.get(shotId)?.caption ?? '')
+    .join('')
+    .replace(/\s+/g, '');
+  assert.equal(rejoined, narration.replace(/\s+/g, ''));
+
+  const gate = await api(app, 'POST', `/api/v1/projects/${id}/gates/G3/run`, {});
+  assert.equal(gate.status, 200, JSON.stringify(gate.json));
+  assert.equal(gate.json.status, 'pass', JSON.stringify(gate.json.checks));
+  await app.close();
+});
+
+test('auto-fit blocks when the shot is too short to split safely', async () => {
+  const { app } = await setup();
+  const narration =
+    '这是第一句用于验证自动拆镜不会删除文稿。'.repeat(6);
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '无法适配',
+    script: narration,
+  });
+  const id = created.json.manifest.id;
+  const timeline = structuredClone(created.json.timeline);
+  timeline.shots = [
+    {
+      ...timeline.shots[0],
+      id: 's1',
+      t0: 0,
+      t1: 2,
+      caption: narration,
+      body: '一段明显超过正文容量的屏幕文字'.repeat(10),
+    },
+  ];
+  timeline.duration = 2;
+  const updated = await api(app, 'POST', `/api/v1/projects/${id}/timeline`, {
+    baseRevision: created.json.manifest.currentRevision,
+    timeline,
+  });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+
+  const fitted = await api(app, 'POST', `/api/v1/projects/${id}/templates/auto-fit`, {
+    baseRevision: updated.json.manifest.currentRevision,
+    templateId: 'native:signal',
+  });
+  assert.equal(fitted.status, 200, JSON.stringify(fitted.json));
+  assert.equal(fitted.json.report.status, 'blocked');
+  assert.equal(fitted.json.candidate, null);
+  assert.ok(
+    fitted.json.report.issues.some((issue: any) => issue.code === 'insufficient-time'),
+  );
+  await app.close();
+});

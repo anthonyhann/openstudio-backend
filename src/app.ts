@@ -68,6 +68,7 @@ import {
 import { collectDiagnostics } from './diagnostics.js';
 import { createOpenApiDocument } from './openapi.js';
 import { recommendTemplates } from './template-ranking.js';
+import { autoFitTemplate } from './template-auto-fit.js';
 import { buildPreflight } from './preflight.js';
 import { asrStatus, triggerAsrModelDownload } from './asr.js';
 import {
@@ -768,6 +769,18 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         ? query.source
         : 'auto';
     return recommendTemplates(store, id, { source });
+  });
+
+  app.post('/api/v1/projects/:id/templates/auto-fit', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { baseRevision?: string; templateId?: string };
+    if (!body.baseRevision) {
+      throw Object.assign(new Error('baseRevision required'), { statusCode: 400 });
+    }
+    return autoFitTemplate(store, id, {
+      baseRevision: body.baseRevision,
+      ...(body.templateId ? { templateId: body.templateId } : {}),
+    });
   });
 
   app.post('/api/v1/projects/:id/templates/inspect', async (request) => {
