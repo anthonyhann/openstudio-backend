@@ -262,3 +262,78 @@ test('Motion.md templates can be saved to the local library and reused by id', a
   assert.equal(missing.status, 404, JSON.stringify(missing.json));
   await app.close();
 });
+
+test('template recommendations rank eligible candidates and explain blocked ones', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '模板推荐',
+    script:
+      '为什么大多数 AI 剪辑工具做不出可编辑的工程？\n\n' +
+      '我把流程拆成脚本、分镜、配音、模板和封面五层。\n\n' +
+      '真正关键的是镜头容量、时间线和人工签位。',
+  });
+  const id = created.json.manifest.id;
+  const ranked = await api(app, 'GET', `/api/v1/projects/${id}/templates/recommendations`);
+  assert.equal(ranked.status, 200, JSON.stringify(ranked.json));
+  assert.equal(ranked.json.schema, 'openstudio.template-ranking/1');
+  assert.equal(ranked.json.source, 'timeline');
+  assert.equal(ranked.json.shotCount, created.json.timeline.shots.length);
+  assert.ok(ranked.json.eligible.length >= 4, JSON.stringify(ranked.json.summary));
+  assert.equal(ranked.json.summary.recommendedTemplateId, ranked.json.eligible[0].templateId);
+  assert.ok(ranked.json.eligible[0].score >= ranked.json.eligible[1].score);
+  assert.ok(ranked.json.eligible.every((item: any) => item.rank >= 1));
+  assert.ok(ranked.json.eligible[0].reasons.length > 0);
+  assert.ok(
+    ranked.json.blocked.some((item: any) =>
+      item.issues.some((issue: any) => issue.code === 'template-source-required'),
+    ),
+  );
+  await app.close();
+});
+
+test('shot capacity is a hard filter for prepare and G3', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '容量硬门',
+    script: '第一镜。\n\n第二镜。',
+  });
+  const id = created.json.manifest.id;
+  const timeline = structuredClone(created.json.timeline);
+  timeline.shots[0].title = '一个明显超过画面标题容量的超长标题'.repeat(3);
+  timeline.shots[0].body = '这是一段明显超过正文容量的文字'.repeat(12);
+  timeline.shots[0].caption = '这是一段明显超过字幕容量的逐字稿'.repeat(6);
+  const updated = await api(app, 'POST', `/api/v1/projects/${id}/timeline`, {
+    baseRevision: created.json.manifest.currentRevision,
+    timeline,
+  });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+
+  const ranked = await api(app, 'GET', `/api/v1/projects/${id}/templates/recommendations`);
+  assert.equal(ranked.status, 200, JSON.stringify(ranked.json));
+  assert.equal(ranked.json.eligible.length, 0);
+  assert.ok(ranked.json.summary.overflowShots >= 1);
+  const nativeBlocked = ranked.json.blocked.find((item: any) => item.adapter === 'native');
+  assert.ok(nativeBlocked);
+  assert.ok(
+    nativeBlocked.issues.some((issue: any) =>
+      ['title-overflow', 'body-overflow', 'caption-overflow'].includes(issue.code),
+    ),
+  );
+
+  const prepared = await api(app, 'POST', `/api/v1/projects/${id}/templates/prepare`, {
+    templateId: 'native:signal',
+    baseRevision: updated.json.manifest.currentRevision,
+  });
+  assert.equal(prepared.status, 409, JSON.stringify(prepared.json));
+  assert.equal(prepared.json.code, 'TEMPLATE_CAPACITY_BLOCKED');
+
+  const gate = await api(app, 'POST', `/api/v1/projects/${id}/gates/G3/run`, {});
+  assert.equal(gate.status, 200, JSON.stringify(gate.json));
+  assert.equal(gate.json.status, 'fail');
+  assert.ok(
+    gate.json.checks.some(
+      (check: any) => check.name === `capacity:${timeline.shots[0].id}` && check.status === 'fail',
+    ),
+  );
+  await app.close();
+});

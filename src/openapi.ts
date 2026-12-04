@@ -16,6 +16,8 @@ import {
   voiceTakeSchema,
   voiceTemplateSchema,
 } from './contract.js';
+import { referenceStructureReportSchema } from './reference/structure.js';
+import { templateRankingReportSchema } from './template-ranking.js';
 
 type JsonObject = Record<string, unknown>;
 
@@ -79,6 +81,8 @@ export function createOpenApiDocument() {
     RenderResult: component(renderResultSchema),
     Candidate: component(candidateSchema),
     ContentPrediction: component(contentPredictionSchema),
+    TemplateRankingReport: component(templateRankingReportSchema),
+    ReferenceStructureReport: component(referenceStructureReportSchema),
     ProjectSnapshot: {
       type: 'object',
       description:
@@ -226,6 +230,18 @@ export function createOpenApiDocument() {
       },
       '/api/v1/projects/{id}/templates/prepare': {
         post: operation('templates', 'Prepare a template plan as an isolated candidate.'),
+      },
+      '/api/v1/projects/{id}/templates/recommendations': {
+        get: operation(
+          'templates',
+          'Rank templates against the current timeline or reference plan with hard capacity filtering.',
+        ),
+      },
+      '/api/v1/projects/{id}/reference/structure-report': {
+        get: operation(
+          'reference',
+          'Read the per-shot structural match report from reference shots to ShotSpec.',
+        ),
       },
       '/api/v1/projects/{id}/agent/storyboard': {
         post: operation('agent', 'Generate a storyboard candidate from the current script.'),

@@ -3,7 +3,7 @@ import type { Candidate, Shot, Timeline } from '../contract.js';
 import { FILM_SCHEMA } from '../contract.js';
 import { normalizeScript } from '../film.js';
 import type { ProjectStore } from '../project-store.js';
-import { clockSeconds, now, readJsonOrNull, sha256, writeJson } from '../util.js';
+import { clockSeconds, now, readJsonOrNull, writeJson } from '../util.js';
 import {
   replicaPlanSchema,
   type PlannedMotion,
@@ -12,10 +12,16 @@ import {
   type ReplicaPlan,
   type ReplicaPlanShot,
 } from './contract.js';
+import { referenceLayoutFor } from './layout.js';
+import { replicaPlanHash } from './hash.js';
 import { toShotMotion } from './motion.js';
+import {
+  buildReferenceStructureReport,
+  readReferenceStructureReport,
+  writeReferenceStructureReport,
+} from './structure.js';
 
 type Look = Shot['look'];
-type Layout = Shot['layout'];
 
 const LOOKS: Look[] = ['signal', 'editorial', 'paper', 'terminal'];
 const FALLBACK_ACCENT: Record<Look, string> = {
@@ -24,22 +30,6 @@ const FALLBACK_ACCENT: Record<Look, string> = {
   paper: '#d8562a',
   terminal: '#5eead4',
 };
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right));
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-export function replicaPlanHash(plan: ReplicaPlan) {
-  const { candidateId: _candidateId, createdAt: _createdAt, ...stable } = plan;
-  return sha256(canonicalJson(stable));
-}
 
 function visibleLength(value: string) {
   return value.replace(/\s+/g, '').length;
@@ -241,23 +231,6 @@ function visualFeatures(shot: ReferenceShot) {
   };
 }
 
-function layoutFor(shot: ReferenceShot): Layout {
-  const layout = shot.layout;
-  const middle = shot.frames[1] ?? shot.frames[0]!;
-  if (
-    layout.textBlockCount >= 3 ||
-    (layout.topBand > 0.015 && layout.middleBand > 0.015 && layout.bottomBand > 0.015)
-  ) {
-    return 'list';
-  }
-  if (layout.bottomBand > layout.topBand && layout.bottomBand >= layout.middleBand && middle.faces.length > 0) {
-    return 'evidence';
-  }
-  if (layout.headlineCount > 0) return 'statement';
-  if (layout.textBlockCount <= 2 && layout.textDensity < 0.03) return 'quote';
-  return 'statement';
-}
-
 function copyFor(text: string, projectTitle: string) {
   const sentenceMatch = /^.*?[。！？!?](?:["'”’）)]*)?/u.exec(text);
   const sentence = (sentenceMatch?.[0] ?? text).trim();
@@ -302,10 +275,23 @@ export async function planReferenceReplica(
       (candidate) => candidate.id === state.plan!.candidateId && candidate.status === 'ready',
     );
     if (existing) {
+      const planHash = replicaPlanHash(state.plan);
+      const stored = await readReferenceStructureReport(store, id);
+      const structureReport =
+        stored &&
+        stored.planSha256 === planHash &&
+        stored.projectRevision === state.plan.projectRevision
+          ? stored
+          : await writeReferenceStructureReport(
+              store,
+              id,
+              buildReferenceStructureReport(state.plan, state.analysis, now()),
+            );
       return {
         plan: state.plan,
         candidate: existing,
         snapshot: await store.snapshot(id),
+        structureReport,
       };
     }
   }
@@ -345,7 +331,7 @@ export async function planReferenceReplica(
     const targetT1 = clockSeconds(cursor + duration);
     cursor = targetT1;
     const features = visualFeatures(representative);
-    const layout = layoutFor(representative);
+    const layout = referenceLayoutFor(representative);
     const copy = copyFor(text, manifest.title);
     const estimatedSeconds = visibleLength(text) / 5.5;
     const overflow = estimatedSeconds > duration * 1.12;
@@ -499,10 +485,16 @@ export async function planReferenceReplica(
     candidateId: candidate?.id ?? null,
   });
   const parsed = replicaPlanSchema.parse(plan);
+  const structureReport = await writeReferenceStructureReport(
+    store,
+    id,
+    buildReferenceStructureReport(parsed, state.analysis, now()),
+  );
   return {
     plan: parsed,
     candidate: candidate ?? null,
     snapshot: await store.snapshot(id),
+    structureReport,
   };
 }
 

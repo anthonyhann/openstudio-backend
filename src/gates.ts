@@ -1,6 +1,7 @@
 import type { GateId, GateRun, Signoff } from './contract.js';
 import { coverHash } from './covers.js';
 import { type ProjectStore } from './project-store.js';
+import { capacityForLook, evaluateShotCapacity } from './capacity.js';
 import { exists, hashFile, now, sha256, uid } from './util.js';
 
 type Check = { name: string; status: 'pass' | 'fail' | 'blocked' | 'not_run'; detail: string };
@@ -105,6 +106,17 @@ export async function runGate(store: ProjectStore, id: string, gate: GateId): Pr
       last = shot.t1;
       maxShot = Math.max(maxShot, shot.t1 - shot.t0);
       pass(`copy:${shot.id}`, !/TODO|占位|Lorem/i.test(`${shot.kicker}${shot.title}${shot.body}`), shot.title);
+      if (!customFilm) {
+        const capacity = evaluateShotCapacity(shot, capacityForLook(shot.look));
+        const errors = capacity.issues
+          .filter((issue) => issue.severity === 'error')
+          .map((issue) => issue.message);
+        pass(
+          `capacity:${shot.id}`,
+          capacity.status !== 'overflow',
+          errors.length ? errors.join('；') : capacity.status,
+        );
+      }
     }
     pass('timeline-contiguous', noOverlap, 'no gaps or overlaps');
     pass('duration', Math.abs(last - timeline.duration) < 0.002, `${timeline.duration}s`);

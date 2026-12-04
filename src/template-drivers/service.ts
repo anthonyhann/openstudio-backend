@@ -11,6 +11,7 @@ import type {
 } from './contract.js';
 import { NativeTemplateDriver } from './native.js';
 import { OpenMotionTemplateDriver } from './openmotion.js';
+import { evaluateTemplateFit } from '../template-ranking.js';
 import {
   deleteTemplateLibraryEntry,
   listTemplateLibrary,
@@ -121,6 +122,31 @@ export async function prepareTemplate(
       statusCode: 409,
       currentRevision: project.manifest.currentRevision,
     });
+  }
+  const fit = await evaluateTemplateFit(store, projectId, input.templateId, {
+    document: input.document,
+  });
+  if (fit.status === 'blocked') {
+    const hardCodes = new Set([
+      'title-overflow',
+      'body-overflow',
+      'caption-overflow',
+      'on-screen-overflow',
+      'shot-too-short',
+      'shot-too-long',
+      'list-too-many-items',
+      'list-item-too-long',
+      'aspect-unsupported',
+    ]);
+    const errors = fit.issues
+      .filter((issue) => issue.severity === 'error' && hardCodes.has(issue.code))
+      .map((issue) => issue.message);
+    if (errors.length) {
+      throw Object.assign(
+        new Error(`template capacity hard filter blocked this candidate: ${errors.slice(0, 6).join('；')}`),
+        { statusCode: 409, code: 'TEMPLATE_CAPACITY_BLOCKED', issues: fit.issues },
+      );
+    }
   }
   const driver = driverFor(input.templateId);
   const plan = await driver.plan({

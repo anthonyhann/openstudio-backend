@@ -4,7 +4,7 @@
 
 **Local-first engine for human + Agent video production — projects, voice, deterministic rendering, covers, G0–G8 gates and publish packages.**
 
-[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--04.2-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--04.3-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Quickstart](#-quickstart) · [Desktop app](https://github.com/anthonyhann/openstudio-frontend) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
@@ -14,7 +14,7 @@ OpenStudio is a local-first production engine for human + Agent video editing. T
 
 > **Status:** beta, macOS Apple Silicon first. Human signoff and manual publishing are deliberate boundaries, not missing automation.
 
-The API contract is `2026-12-04.2`. The project directory is the source of truth; SQLite is not required.
+The API contract is `2026-12-04.3`. The project directory is the source of truth; SQLite is not required.
 
 The runtime contract is also published as [OpenAPI 3.1](openapi.json) at `GET /api/v1/openapi.json`. After changing a core Zod schema, run `npm run contract:export`; `npm test` fails when the checked-in snapshot drifts.
 
@@ -46,7 +46,7 @@ Then start the [desktop app](https://github.com/anthonyhann/openstudio-frontend)
 
 **For AI agents:** paste this into your coding agent:
 
-> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-04.2` before making changes. Never commit provider keys, local projects, voice samples or signing material.
+> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-04.3` before making changes. Never commit provider keys, local projects, voice samples or signing material.
 
 ## Project layout
 
@@ -79,6 +79,8 @@ project/
 - Atomic candidate snapshots with diffs and live candidate preview through the same film page.
 - Built-in Agent storyboard pass through any OpenAI-compatible Chat Completions endpoint: strict JSON validation, one repair attempt, preserved script/shot IDs/locked shots, run evidence and an isolated `agent` candidate that only a human can accept.
 - TemplateDriver pipeline `inspect → plan → prepare → preview → render`: Native Look templates and a read-only OpenMotion Motion.md adapter both produce isolated `template` candidates; render remains gated behind human acceptance.
+- Template retrieval: `GET /api/v1/projects/:id/templates/recommendations` hard-filters by aspect, readiness, shot duration, title/body/caption capacity and list limits, then ranks eligible templates by semantic cues, visual match, capacity headroom, structure and project history. Blocked templates keep per-shot reasons instead of being silently omitted.
+- Shot capacity is enforced in `prepare` and G3. Oversized copy or impossible timing returns `TEMPLATE_CAPACITY_BLOCKED`; the renderer never truncates copy to make a template fit.
 - Locked shots reject Agent writes; only the owner can unlock.
 - Native template family: Signal, Editorial, Paper and Terminal with per-shot parameters.
 - MotionGit `.motion` packages are discoverable as opaque user-provided assets. This build does not execute their protected internals.
@@ -98,6 +100,7 @@ project/
 - Reference analysis: raw 9:16 upload, FFmpeg cut detection, three keyframes per shot, macOS Vision OCR/face/palette/layout extraction, contact sheet and report.
 - Reference plan: distributes the final script across reference beats, preserves reference timing, ranks native Looks from luminance/palette/layout, maps measured motion/transition profiles into deterministic native motion presets, records capacity warnings and creates an isolated candidate timeline with per-shot reference metadata.
 - Reference fidelity gate: binds the plan, plan hash, candidate film hash, source hash and current revision; renders per-shot candidate stills, samples candidate motion, measures luma/contrast/text-density/palette deltas plus motion energy/direction/transition relation, writes comparison evidence and requires an Owner signoff before the candidate can be accepted.
+- Reference structure report: every replica plan writes `reference/structure-report.json`, comparing reference beats with target ShotSpecs on timing ratio, layout mapping, motion preset/direction/transitions, copy capacity and cut confidence. It returns per-shot match/review/conflict status plus concrete fixes through `GET /api/v1/projects/:id/reference/structure-report`.
 - MCP stdio server for project/reference reading, template/voice discovery, gate evidence, candidate creation and reference planning. It deliberately has no candidate acceptance, signoff, cover-selection or publish tools.
 
 ## Voice
@@ -269,7 +272,7 @@ The suite covers stale revisions, candidate acceptance, human/Agent merge, confl
 ## Deliberate boundaries
 
 - Reference analysis, structural candidate generation, preset-level motion replay, per-shot fidelity evidence, Owner signoff and the desktop comparison workspace are implemented. Bespoke easing-curve reconstruction, true optical-flow recreation and Motion.md recreation remain later R2 steps.
-- The built-in Agent supports a validated exact-coverage re-segmentation pass in addition to treatment over existing shots. Template retrieval/code generation, repair-by-rendering and multi-step tool use remain later Agent milestones.
+- The built-in Agent supports a validated exact-coverage re-segmentation pass in addition to treatment over existing shots. Agent-driven template selection/code generation, repair-by-rendering and multi-step tool use remain later Agent milestones.
 - The OpenMotion adapter is read-only Motion.md mapping to Native film. OpenMotion Studio/MCP runtime, template-to-video and reusable-template generation are not embedded yet.
 - MotionGit protected packages are not unpacked or reverse-engineered. Only user-authorized external helper integration belongs in a future adapter.
 - Browser-based performance collection, full cheat bump/learn-from/persona workflows and direct platform upload are not part of this backend.

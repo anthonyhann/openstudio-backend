@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ReferenceStructureReport } from './structure.js';
 
 export const REFERENCE_SCHEMA = 'openstudio.reference/1';
 export const REFERENCE_SOURCE_SCHEMA = 'openstudio.reference-source/1';
@@ -385,4 +386,5 @@ export type ReferenceState = {
   analysis: ReferenceAnalysis | null;
   plan: ReplicaPlan | null;
   fidelity: ReferenceFidelityState;
+  structure: ReferenceStructureReport | null;
 };

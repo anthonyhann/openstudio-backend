@@ -16,7 +16,7 @@ import type {
   TransitionKind,
 } from './contract.js';
 import { motionProfiles, sampleImageSequence, type MotionWindow } from './motion.js';
-import { replicaPlanHash } from './plan.js';
+import { replicaPlanHash } from './hash.js';
 import { inspectFrames, type VisionFrame } from './vision.js';
 
 function check(id: string, name: string, ok: boolean, detail: string): ReferenceFidelityCheck {

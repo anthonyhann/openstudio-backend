@@ -44,6 +44,7 @@ import {
   referenceSourceSchema,
   type ReferenceState,
 } from './reference/contract.js';
+import { referenceStructureReportSchema } from './reference/structure.js';
 import { recoverProjectTransactions, writeProjectTransaction } from './project-transaction.js';
 import {
   copyTree,
@@ -559,10 +560,14 @@ This equal-weight formula is a temporary cold-start prior. After five published 
     const planValue = await readJsonOrNull<unknown>(this.path(id, 'reference', 'replica-plan.json'));
     const fidelityValue = await readJsonOrNull<unknown>(this.path(id, 'reference', 'fidelity', 'latest.json'));
     const signoffValue = await readJsonOrNull<unknown>(this.path(id, 'reference', 'fidelity', 'signoff.json'));
+    const structureValue = await readJsonOrNull<unknown>(
+      this.path(id, 'reference', 'structure-report.json'),
+    );
     return {
       source: sourceValue ? referenceSourceSchema.parse(sourceValue) : null,
       analysis: analysisValue ? referenceAnalysisSchema.parse(analysisValue) : null,
       plan: planValue ? replicaPlanSchema.parse(planValue) : null,
+      structure: structureValue ? referenceStructureReportSchema.parse(structureValue) : null,
       fidelity: {
         report: fidelityValue ? referenceFidelityReportSchema.parse(fidelityValue) : null,
         signoff: signoffValue ? referenceFidelitySignoffSchema.parse(signoffValue) : null,

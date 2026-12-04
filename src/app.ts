@@ -45,6 +45,12 @@ import { TaskQueue, defaultTaskFile } from './task-queue.js';
 import { analyzeReference, importReference, readReferenceReport } from './reference/analyze.js';
 import { planReferenceReplica, readReplicaPlan } from './reference/plan.js';
 import {
+  buildReferenceStructureReport,
+  readReferenceStructureReport,
+  writeReferenceStructureReport,
+} from './reference/structure.js';
+import { replicaPlanHash } from './reference/hash.js';
+import {
   assertReferenceCandidateApproved,
   compareReferenceFidelity,
   signoffReferenceFidelity,
@@ -61,6 +67,7 @@ import {
 } from './template-drivers/service.js';
 import { collectDiagnostics } from './diagnostics.js';
 import { createOpenApiDocument } from './openapi.js';
+import { recommendTemplates } from './template-ranking.js';
 import { buildPreflight } from './preflight.js';
 import { asrStatus, triggerAsrModelDownload } from './asr.js';
 import {
@@ -218,7 +225,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     product: 'OpenStudio',
     contractVersion: CONTRACT_VERSION,
-    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'custom-film', 'reference', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
+    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
     chrome: process.env.OPENSTUDIO_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     voiceProviders: ['voicebox', 'openfilm providers', 'mock in test'],
   }));
@@ -354,6 +361,27 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const plan = await readReplicaPlan(store, id);
     if (!plan) throw Object.assign(new Error('reference replica plan has not been created'), { statusCode: 404 });
     return plan;
+  });
+
+  app.get('/api/v1/projects/:id/reference/structure-report', async (request) => {
+    const { id } = request.params as { id: string };
+    const state = await store.readReference(id);
+    if (!state.plan || !state.analysis) {
+      throw Object.assign(new Error('reference structure report is not available'), { statusCode: 404 });
+    }
+    const planHash = replicaPlanHash(state.plan);
+    if (
+      state.structure &&
+      state.structure.planSha256 === planHash &&
+      state.structure.projectRevision === state.plan.projectRevision
+    ) {
+      return state.structure;
+    }
+    return writeReferenceStructureReport(
+      store,
+      id,
+      buildReferenceStructureReport(state.plan, state.analysis, now()),
+    );
   });
 
   app.post('/api/v1/projects/:id/reference/compare', async (request) => {
@@ -730,6 +758,16 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.delete('/api/v1/templates/library/:id', async (request) => {
     const { id } = request.params as { id: string };
     return removeTemplateLibraryEntry(id);
+  });
+
+  app.get('/api/v1/projects/:id/templates/recommendations', async (request) => {
+    const { id } = request.params as { id: string };
+    const query = request.query as { source?: string };
+    const source =
+      query.source === 'plan' || query.source === 'timeline'
+        ? query.source
+        : 'auto';
+    return recommendTemplates(store, id, { source });
   });
 
   app.post('/api/v1/projects/:id/templates/inspect', async (request) => {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenStudio Local API",
-    "version": "2026-12-04.2",
+    "version": "2026-12-04.3",
     "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
     "license": {
       "name": "MIT"
@@ -357,6 +357,32 @@
           "templates"
         ],
         "summary": "Prepare a template plan as an isolated candidate.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/templates/recommendations": {
+      "get": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Rank templates against the current timeline or reference plan with hard capacity filtering.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/reference/structure-report": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Read the per-shot structural match report from reference shots to ShotSpec.",
         "responses": {
           "200": {
             "description": "Successful response."
@@ -2288,6 +2314,1238 @@
           "confidence",
           "prediction",
           "immutableAt"
+        ],
+        "additionalProperties": false
+      },
+      "TemplateRankingReport": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.template-ranking/1"
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projectRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "timeline",
+              "reference-plan"
+            ]
+          },
+          "sourceRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourcePlanHash": {
+            "type": "string"
+          },
+          "sourceWarnings": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "9:16",
+              "16:9",
+              "1:1"
+            ]
+          },
+          "shotCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "generatedAt": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "recommendedTemplateId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "eligible": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "blocked": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "overflowShots": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "topReasons": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "recommendedTemplateId",
+              "eligible",
+              "blocked",
+              "overflowShots",
+              "topReasons"
+            ],
+            "additionalProperties": false
+          },
+          "eligible": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "templateId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "adapter": {
+                  "type": "string",
+                  "enum": [
+                    "native",
+                    "motiongit",
+                    "openmotion"
+                  ]
+                },
+                "look": {
+                  "type": "string",
+                  "enum": [
+                    "signal",
+                    "editorial",
+                    "paper",
+                    "terminal"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "eligible",
+                    "blocked"
+                  ]
+                },
+                "rank": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "scores": {
+                  "type": "object",
+                  "properties": {
+                    "semantic": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "visual": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "capacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "structure": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "history": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "semantic",
+                    "visual",
+                    "capacity",
+                    "structure",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                },
+                "reasons": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "issues": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "warning",
+                          "error"
+                        ]
+                      },
+                      "shotId": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "severity",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "capacity": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "declared",
+                        "derived",
+                        "unknown"
+                      ]
+                    },
+                    "minShotSeconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "maxShotSeconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "maxTitleChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxBodyChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxCaptionChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxOnScreenChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxListItems": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxListItemChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "minShotSeconds",
+                    "maxShotSeconds",
+                    "maxTitleChars",
+                    "maxBodyChars",
+                    "maxCaptionChars",
+                    "maxOnScreenChars",
+                    "maxListItems",
+                    "maxListItemChars"
+                  ],
+                  "additionalProperties": false
+                },
+                "shots": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "shotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "duration": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "chars": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "body": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "caption": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "onScreen": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "body",
+                          "caption",
+                          "onScreen"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "usage": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "body": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "caption": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "onScreen": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "duration": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "body",
+                          "caption",
+                          "onScreen",
+                          "duration"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "fit",
+                          "tight",
+                          "overflow"
+                        ]
+                      },
+                      "issues": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "severity": {
+                              "type": "string",
+                              "enum": [
+                                "warning",
+                                "error"
+                              ]
+                            },
+                            "shotId": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "severity",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "shotId",
+                      "title",
+                      "duration",
+                      "chars",
+                      "usage",
+                      "status",
+                      "issues"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "templateId",
+                "name",
+                "adapter",
+                "status",
+                "score",
+                "scores",
+                "reasons",
+                "issues",
+                "shots"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "templateId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "adapter": {
+                  "type": "string",
+                  "enum": [
+                    "native",
+                    "motiongit",
+                    "openmotion"
+                  ]
+                },
+                "look": {
+                  "type": "string",
+                  "enum": [
+                    "signal",
+                    "editorial",
+                    "paper",
+                    "terminal"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "eligible",
+                    "blocked"
+                  ]
+                },
+                "rank": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "scores": {
+                  "type": "object",
+                  "properties": {
+                    "semantic": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "visual": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "capacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "structure": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "history": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "semantic",
+                    "visual",
+                    "capacity",
+                    "structure",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                },
+                "reasons": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "issues": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "warning",
+                          "error"
+                        ]
+                      },
+                      "shotId": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "severity",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "capacity": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "declared",
+                        "derived",
+                        "unknown"
+                      ]
+                    },
+                    "minShotSeconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "maxShotSeconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "maxTitleChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxBodyChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxCaptionChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxOnScreenChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxListItems": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxListItemChars": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "minShotSeconds",
+                    "maxShotSeconds",
+                    "maxTitleChars",
+                    "maxBodyChars",
+                    "maxCaptionChars",
+                    "maxOnScreenChars",
+                    "maxListItems",
+                    "maxListItemChars"
+                  ],
+                  "additionalProperties": false
+                },
+                "shots": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "shotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "duration": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "chars": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "body": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "caption": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "onScreen": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "body",
+                          "caption",
+                          "onScreen"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "usage": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "body": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "caption": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "onScreen": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "duration": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "body",
+                          "caption",
+                          "onScreen",
+                          "duration"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "fit",
+                          "tight",
+                          "overflow"
+                        ]
+                      },
+                      "issues": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "severity": {
+                              "type": "string",
+                              "enum": [
+                                "warning",
+                                "error"
+                              ]
+                            },
+                            "shotId": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "severity",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "shotId",
+                      "title",
+                      "duration",
+                      "chars",
+                      "usage",
+                      "status",
+                      "issues"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "templateId",
+                "name",
+                "adapter",
+                "status",
+                "score",
+                "scores",
+                "reasons",
+                "issues",
+                "shots"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schema",
+          "projectId",
+          "projectRevision",
+          "source",
+          "sourceRevision",
+          "sourceWarnings",
+          "aspect",
+          "shotCount",
+          "generatedAt",
+          "summary",
+          "eligible",
+          "blocked"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceStructureReport": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.reference-structure/1"
+          },
+          "projectRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceSha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "planSha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "review",
+              "fail"
+            ]
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "shotCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "referenceShotCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "matched": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "review": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "conflict": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "meanScore": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "durationDeltaRatio": {
+                "type": "number",
+                "minimum": 0
+              },
+              "overflowShots": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "groupedShots": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "motionMatchRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "layoutMatchRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "shotCount",
+              "referenceShotCount",
+              "matched",
+              "review",
+              "conflict",
+              "meanScore",
+              "durationDeltaRatio",
+              "overflowShots",
+              "groupedShots",
+              "motionMatchRate",
+              "layoutMatchRate"
+            ],
+            "additionalProperties": false
+          },
+          "shots": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "targetShotId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "referenceShotIds": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "reference": {
+                  "type": "object",
+                  "properties": {
+                    "t0": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "t1": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "duration": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "cutConfidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "textBlockCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "alignment": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "center",
+                        "right",
+                        "mixed",
+                        "none"
+                      ]
+                    },
+                    "textDensity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "faceCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "motionPreset": {
+                      "type": "string"
+                    },
+                    "motionDirection": {
+                      "type": "string"
+                    },
+                    "motionEnergy": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "motionConfidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "transitionIn": {
+                      "type": "string"
+                    },
+                    "transitionOut": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "t0",
+                    "t1",
+                    "duration",
+                    "cutConfidence",
+                    "textBlockCount",
+                    "alignment",
+                    "textDensity",
+                    "faceCount",
+                    "motionPreset",
+                    "motionDirection",
+                    "motionEnergy",
+                    "motionConfidence",
+                    "transitionIn",
+                    "transitionOut"
+                  ],
+                  "additionalProperties": false
+                },
+                "target": {
+                  "type": "object",
+                  "properties": {
+                    "t0": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "t1": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "duration": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "look": {
+                      "type": "string",
+                      "enum": [
+                        "signal",
+                        "editorial",
+                        "paper",
+                        "terminal"
+                      ]
+                    },
+                    "layout": {
+                      "type": "string",
+                      "enum": [
+                        "statement",
+                        "evidence",
+                        "list",
+                        "quote"
+                      ]
+                    },
+                    "charCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "charsPerSecond": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "titleChars": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "bodyChars": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "captionChars": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "t0",
+                    "t1",
+                    "duration",
+                    "look",
+                    "layout",
+                    "charCount",
+                    "charsPerSecond",
+                    "titleChars",
+                    "bodyChars",
+                    "captionChars"
+                  ],
+                  "additionalProperties": false
+                },
+                "timing": {
+                  "type": "object",
+                  "properties": {
+                    "ratio": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "delta": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "match",
+                        "review",
+                        "conflict"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ratio",
+                    "delta",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                },
+                "structure": {
+                  "type": "object",
+                  "properties": {
+                    "expectedLayout": {
+                      "type": "string",
+                      "enum": [
+                        "statement",
+                        "evidence",
+                        "list",
+                        "quote"
+                      ]
+                    },
+                    "layoutScore": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "motionScore": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "copyScore": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "cutScore": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "match",
+                        "review",
+                        "conflict"
+                      ]
+                    },
+                    "reasons": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "expectedLayout",
+                    "layoutScore",
+                    "motionScore",
+                    "copyScore",
+                    "cutScore",
+                    "score",
+                    "status",
+                    "reasons"
+                  ],
+                  "additionalProperties": false
+                },
+                "issues": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "warning",
+                          "error"
+                        ]
+                      },
+                      "message": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "severity",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "targetShotId",
+                "referenceShotIds",
+                "reference",
+                "target",
+                "timing",
+                "structure",
+                "issues"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recommendations": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "schema",
+          "projectRevision",
+          "sourceSha256",
+          "planSha256",
+          "createdAt",
+          "status",
+          "summary",
+          "shots",
+          "findings",
+          "recommendations"
         ],
         "additionalProperties": false
       },

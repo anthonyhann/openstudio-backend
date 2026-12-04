@@ -552,11 +552,36 @@ test('reference import, scene detection, keyframes, Vision OCR and contact sheet
   assert.ok(planned.json.candidate.referencePlanHash);
   assert.equal(planned.json.plan.shots.every((shot: any) => shot.capacity.overflow), false);
   assert.ok(planned.json.snapshot.reference.plan);
+  assert.equal(planned.json.structureReport.schema, 'openstudio.reference-structure/1');
+  assert.equal(planned.json.structureReport.summary.shotCount, 3);
+  assert.equal(planned.json.structureReport.shots.length, 3);
+  assert.equal(planned.json.structureReport.summary.motionMatchRate, 1);
+  assert.ok(['pass', 'review', 'fail'].includes(planned.json.structureReport.status));
+  assert.ok(planned.json.structureReport.summary.meanScore > 0.5);
+  assert.ok(planned.json.snapshot.reference.structure);
+  assert.ok(await readFile(store.path(id, 'reference', 'structure-report.json')));
+  const ranking = await api(
+    app,
+    'GET',
+    `/api/v1/projects/${id}/templates/recommendations?source=plan`,
+  );
+  assert.equal(ranking.status, 200, JSON.stringify(ranking.json));
+  assert.equal(ranking.json.source, 'reference-plan');
+  assert.equal(ranking.json.shotCount, 3);
+  assert.equal(ranking.json.sourcePlanHash, planned.json.candidate.referencePlanHash);
+  assert.ok(ranking.json.eligible.length > 0, JSON.stringify(ranking.json.summary));
   assert.ok(
     await readFile(
       store.path(id, '.studio', 'candidates', planned.json.candidate.id, 'film.html'),
       'utf8',
     ),
+  );
+
+  const structure = await api(app, 'GET', `/api/v1/projects/${id}/reference/structure-report`);
+  assert.equal(structure.status, 200, JSON.stringify(structure.json));
+  assert.equal(
+    structure.json.planSha256,
+    planned.json.structureReport.planSha256,
   );
 
   const storedPlan = await api(app, 'GET', `/api/v1/projects/${id}/reference/plan`);
@@ -567,6 +592,10 @@ test('reference import, scene detection, keyframes, Vision OCR and contact sheet
   });
   assert.equal(reusedPlan.status, 200, JSON.stringify(reusedPlan.json));
   assert.equal(reusedPlan.json.candidate.id, planned.json.candidate.id);
+  assert.equal(
+    reusedPlan.json.structureReport.planSha256,
+    planned.json.structureReport.planSha256,
+  );
   const forcedPlan = await api(app, 'POST', `/api/v1/projects/${id}/reference/plan`, {
     baseRevision: rewritten.json.manifest.currentRevision,
     force: true,
