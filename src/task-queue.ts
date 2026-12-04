@@ -4,6 +4,12 @@ import { ensureDir, now, readJsonOrNull, uid, writeJson } from './util.js';
 
 export type TaskState = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted';
 
+export type TaskRetryDescriptor = {
+  method: string;
+  url: string;
+  body?: unknown;
+};
+
 export type TaskRecord = {
   id: string;
   label: string;
@@ -12,6 +18,8 @@ export type TaskRecord = {
   startedAt?: string;
   endedAt?: string;
   error?: string;
+  retry?: TaskRetryDescriptor;
+  retriedAt?: string;
 };
 
 type TaskJournal = {
@@ -37,6 +45,7 @@ export class TaskQueue {
   private waiting = 0;
   private records: TaskRecord[] = [];
   private recovered = 0;
+  private initialized = false;
   private persistChain: Promise<void> = Promise.resolve();
   private readonly file?: string;
   private readonly maxRecords: number;
@@ -47,6 +56,8 @@ export class TaskQueue {
   }
 
   async init() {
+    if (this.initialized) return;
+    this.initialized = true;
     if (!this.file) return;
     const journal = await readJsonOrNull<TaskJournal>(this.file);
     if (!journal || !Array.isArray(journal.records)) return;
@@ -77,12 +88,17 @@ export class TaskQueue {
     return this.persistChain;
   }
 
-  async run<T>(label: string, task: () => Promise<T>): Promise<T> {
+  async run<T>(
+    label: string,
+    task: () => Promise<T>,
+    options: { retry?: TaskRetryDescriptor } = {},
+  ): Promise<T> {
     const record: TaskRecord = {
       id: uid(),
       label,
       state: 'queued',
       queuedAt: now(),
+      ...(options.retry ? { retry: options.retry } : {}),
     };
     this.records.push(record);
     this.records = this.records.slice(-this.maxRecords);
@@ -125,7 +141,25 @@ export class TaskQueue {
       waiting: this.waiting,
       busy: Boolean(this.current),
       recovered: this.recovered,
-      recent: [...this.records].slice(-20).reverse(),
+      recent: [...this.records]
+        .slice(-20)
+        .reverse()
+        .map(({ retry, ...record }) => ({
+          ...record,
+          retryable: Boolean(retry),
+        })),
     };
+  }
+
+  get(id: string) {
+    return this.records.find((record) => record.id === id) ?? null;
+  }
+
+  async markRetried(id: string) {
+    const record = this.get(id);
+    if (!record) return null;
+    record.retriedAt = now();
+    await this.persist();
+    return record;
   }
 }

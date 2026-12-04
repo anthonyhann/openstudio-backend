@@ -1,7 +1,12 @@
 import { promises as fs } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import cors from '@fastify/cors';
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+  type HTTPMethods,
+} from 'fastify';
 import type { CoverSelection, GateId, Platform, Signoff, Timeline } from './contract.js';
 import { CONTRACT_VERSION, gateIdSchema, platformSchema, stageSchema, timelineSchema } from './contract.js';
 import { decodePayload } from './decode.js';
@@ -119,6 +124,7 @@ function fitFilmPreviewHtml(html: string) {
 type AppOptions = {
   store: ProjectStore;
   token?: string;
+  tasks?: TaskQueue;
 };
 
 function human(actor?: string) {
@@ -129,13 +135,34 @@ function agent(actor?: string) {
   return { kind: 'agent' as const, id: actor?.trim() || 'agent' };
 }
 
+const MAX_RETRY_BODY_BYTES = 64 * 1024;
+
+function taskRetry(request: FastifyRequest, body: unknown) {
+  let serialized = '';
+  try {
+    serialized = JSON.stringify(body ?? {});
+  } catch {
+    return undefined;
+  }
+  if (!serialized || Buffer.byteLength(serialized) > MAX_RETRY_BODY_BYTES) return undefined;
+  const url = new URL(request.url, 'http://local');
+  url.searchParams.delete('token');
+  return {
+    method: request.method,
+    url: `${url.pathname}${url.search}`,
+    body,
+  };
+}
+
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { store } = options;
   const token = options.token ?? process.env.OPENSTUDIO_TOKEN ?? 'dev-local-token';
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024 * 1024 });
-  const tasks = new TaskQueue({
-    file: process.env.NODE_ENV === 'test' ? undefined : defaultTaskFile(),
-  });
+  const tasks =
+    options.tasks ??
+    new TaskQueue({
+      file: process.env.NODE_ENV === 'test' ? undefined : defaultTaskFile(),
+    });
   await tasks.init();
   await app.register(cors, {
     origin: true,
@@ -198,6 +225,51 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.get('/api/v1/tasks', async () => tasks.status());
 
+  app.post('/api/v1/tasks/:taskId/retry', async (request) => {
+    const { taskId } = request.params as { taskId: string };
+    const record = tasks.get(taskId);
+    if (!record) throw Object.assign(new Error('task not found'), { statusCode: 404 });
+    if (record.state !== 'interrupted' && record.state !== 'failed') {
+      throw Object.assign(
+        new Error(`task is ${record.state}; only interrupted or failed tasks can be retried`),
+        { statusCode: 409, code: 'TASK_NOT_RETRYABLE' },
+      );
+    }
+    if (!record.retry) {
+      throw Object.assign(
+        new Error('this task was created without a replayable request descriptor'),
+        { statusCode: 409, code: 'TASK_NOT_REPLAYABLE' },
+      );
+    }
+    await tasks.markRetried(taskId);
+    const response = await app.inject({
+      method: record.retry.method as HTTPMethods,
+      url: record.retry.url,
+      headers: {
+        'x-openstudio-token': token,
+        ...(record.retry.body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(record.retry.body === undefined ? {} : { payload: record.retry.body as object }),
+    });
+    let payload: unknown = response.body;
+    try {
+      payload = response.body ? JSON.parse(response.body) : null;
+    } catch {
+      // Keep the raw text for non-JSON error responses.
+    }
+    if (response.statusCode >= 400) {
+      const detail =
+        payload && typeof payload === 'object' && 'error' in payload
+          ? String((payload as { error: unknown }).error)
+          : String(payload).slice(0, 300);
+      throw Object.assign(new Error(`task retry failed: ${detail}`), {
+        statusCode: response.statusCode,
+        code: 'TASK_RETRY_FAILED',
+      });
+    }
+    return { retriedTaskId: taskId, response: payload };
+  });
+
   app.get('/api/v1/openapi.json', async () => createOpenApiDocument());
 
   app.get('/api/v1/diagnostics', async () => collectDiagnostics(store, tasks));
@@ -239,12 +311,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       minShotSeconds?: number;
       force?: boolean;
     };
-    return tasks.run('reference-analysis', () =>
-      analyzeReference(store, id, {
-        threshold: body.threshold,
-        minShotSeconds: body.minShotSeconds,
-        force: body.force,
-      }),
+    return tasks.run(
+      'reference-analysis',
+      () =>
+        analyzeReference(store, id, {
+          threshold: body.threshold,
+          minShotSeconds: body.minShotSeconds,
+          force: body.force,
+        }),
+      { retry: taskRetry(request, body) },
     );
   });
 
@@ -283,7 +358,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.post('/api/v1/projects/:id/reference/compare', async (request) => {
     const { id } = request.params as { id: string };
-    return tasks.run('reference-comparison', () => compareReferenceFidelity(store, id));
+    return tasks.run(
+      'reference-comparison',
+      () => compareReferenceFidelity(store, id),
+      { retry: taskRetry(request, {}) },
+    );
   });
 
   app.get('/api/v1/projects/:id/reference/fidelity', async (request) => {
@@ -502,7 +581,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (!body.baseRevision || !body.url) throw new Error('baseRevision and url required');
     const baseRevision = body.baseRevision;
     const url = body.url;
-    return tasks.run('brand-extract', () => extractBrand(store, id, { baseRevision, url }));
+    return tasks.run(
+      'brand-extract',
+      () => extractBrand(store, id, { baseRevision, url }),
+      { retry: taskRetry(request, body) },
+    );
   });
 
   app.post('/api/v1/projects/:id/locks', async (request) => {
@@ -743,12 +826,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (body.mode !== undefined && body.mode !== 'treatment' && body.mode !== 'resegment') {
       throw Object.assign(new Error('mode must be treatment or resegment'), { statusCode: 400 });
     }
-    return tasks.run('agent-storyboard', () =>
-      generateAgentStoryboard(store, id, {
-        baseRevision: body.baseRevision!,
-        instructions: body.instructions,
-        mode: body.mode,
-      }),
+    return tasks.run(
+      'agent-storyboard',
+      () =>
+        generateAgentStoryboard(store, id, {
+          baseRevision: body.baseRevision!,
+          instructions: body.instructions,
+          mode: body.mode,
+        }),
+      { retry: taskRetry(request, body) },
     );
   });
 
@@ -827,13 +913,16 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const baseRevision = body.baseRevision;
     const text = body.text;
     const voiceTemplateId = body.voiceTemplateId;
-    return tasks.run('voice-synthesis', () =>
-      synthesizeVoice(store, id, {
-        baseRevision,
-        text,
-        voiceTemplateId,
-        actor: body.kind === 'agent' ? agent(body.actor) : human(body.actor),
-      }),
+    return tasks.run(
+      'voice-synthesis',
+      () =>
+        synthesizeVoice(store, id, {
+          baseRevision,
+          text,
+          voiceTemplateId,
+          actor: body.kind === 'agent' ? agent(body.actor) : human(body.actor),
+        }),
+      { retry: taskRetry(request, body) },
     );
   });
 
@@ -871,13 +960,21 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.post('/api/v1/projects/:id/voice/takes/:takeId/asr', async (request) => {
     const { id, takeId } = request.params as { id: string; takeId: string };
-    return tasks.run('voice-asr', () => refreshVoiceTakeAsr(store, id, takeId));
+    return tasks.run(
+      'voice-asr',
+      () => refreshVoiceTakeAsr(store, id, takeId),
+      { retry: taskRetry(request, {}) },
+    );
   });
 
   app.post('/api/v1/projects/:id/previews', async (request) => {
     const { id } = request.params as { id: string };
     const body = (request.body ?? {}) as { times?: number[] };
-    return tasks.run('template-preview', () => renderStills(store, id, body.times));
+    return tasks.run(
+      'template-preview',
+      () => renderStills(store, id, body.times),
+      { retry: taskRetry(request, body) },
+    );
   });
 
   app.post('/api/v1/projects/:id/previews/review', async (request) => {
@@ -905,7 +1002,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.post('/api/v1/projects/:id/render', async (request) => {
     const { id } = request.params as { id: string };
     const body = (request.body ?? {}) as { fps?: number };
-    return tasks.run('render-film', () => renderFilm(store, id, { fps: body.fps }));
+    return tasks.run(
+      'render-film',
+      () => renderFilm(store, id, { fps: body.fps }),
+      { retry: taskRetry(request, body) },
+    );
   });
 
   app.get('/api/v1/projects/:id/render', async (request) => {
@@ -920,7 +1021,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.post('/api/v1/projects/:id/covers', async (request) => {
     const { id } = request.params as { id: string };
-    return { covers: await tasks.run('cover-generation', () => generateCovers(store, id)) };
+    return {
+      covers: await tasks.run(
+        'cover-generation',
+        () => generateCovers(store, id),
+        { retry: taskRetry(request, {}) },
+      ),
+    };
   });
 
   app.post('/api/v1/projects/:id/covers/:coverId', async (request) => {
@@ -932,7 +1039,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       at?: number;
       evidence?: string;
     };
-    return tasks.run('cover-generation', () => updateCover(store, id, coverId, body));
+    return tasks.run(
+      'cover-generation',
+      () => updateCover(store, id, coverId, body),
+      { retry: taskRetry(request, body) },
+    );
   });
 
   app.post('/api/v1/projects/:id/covers/select', async (request) => {

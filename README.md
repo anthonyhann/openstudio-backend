@@ -4,7 +4,7 @@
 
 **Local-first engine for human + Agent video production — projects, voice, deterministic rendering, covers, G0–G8 gates and publish packages.**
 
-[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--04.1-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--04.2-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Quickstart](#-quickstart) · [Desktop app](https://github.com/anthonyhann/openstudio-frontend) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
@@ -14,7 +14,7 @@ OpenStudio is a local-first production engine for human + Agent video editing. T
 
 > **Status:** beta, macOS Apple Silicon first. Human signoff and manual publishing are deliberate boundaries, not missing automation.
 
-The API contract is `2026-12-04.1`. The project directory is the source of truth; SQLite is not required.
+The API contract is `2026-12-04.2`. The project directory is the source of truth; SQLite is not required.
 
 The runtime contract is also published as [OpenAPI 3.1](openapi.json) at `GET /api/v1/openapi.json`. After changing a core Zod schema, run `npm run contract:export`; `npm test` fails when the checked-in snapshot drifts.
 
@@ -46,7 +46,7 @@ Then start the [desktop app](https://github.com/anthonyhann/openstudio-frontend)
 
 **For AI agents:** paste this into your coding agent:
 
-> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-04.1` before making changes. Never commit provider keys, local projects, voice samples or signing material.
+> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-04.2` before making changes. Never commit provider keys, local projects, voice samples or signing material.
 
 ## Project layout
 
@@ -94,7 +94,7 @@ project/
 - SSE project events for project changes, render/voice progress, gates, candidates, covers and signoff.
 - `GET /api/v1/diagnostics` reports version, tool availability, local paths, Agent/voice/template configuration and actionable warnings without exposing provider keys.
 - One heavy-task queue for voice synthesis, brand extraction, previews, cover rendering and final render (`GET /api/v1/tasks`).
-- Durable task journal: interrupted jobs survive backend restarts as explicit `interrupted` records; mutation writes use a project-local transaction journal with backup and startup rollback.
+- Durable task journal: interrupted jobs survive backend restarts as explicit `interrupted` records. Safe operations persist a replay descriptor and can be retried through `POST /api/v1/tasks/:taskId/retry`; base64 audio uploads are never written to the journal. Mutation writes use a project-local transaction journal with backup and startup rollback.
 - Reference analysis: raw 9:16 upload, FFmpeg cut detection, three keyframes per shot, macOS Vision OCR/face/palette/layout extraction, contact sheet and report.
 - Reference plan: distributes the final script across reference beats, preserves reference timing, ranks native Looks from luminance/palette/layout, maps measured motion/transition profiles into deterministic native motion presets, records capacity warnings and creates an isolated candidate timeline with per-shot reference metadata.
 - Reference fidelity gate: binds the plan, plan hash, candidate film hash, source hash and current revision; renders per-shot candidate stills, samples candidate motion, measures luma/contrast/text-density/palette deltas plus motion energy/direction/transition relation, writes comparison evidence and requires an Owner signoff before the candidate can be accepted.

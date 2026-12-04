@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenStudio Local API",
-    "version": "2026-12-04.1",
+    "version": "2026-12-04.2",
     "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
     "license": {
       "name": "MIT"
@@ -79,6 +79,32 @@
           "system"
         ],
         "summary": "Local runtime diagnostics with secrets redacted.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/tasks": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Read the durable heavy-task queue and recent records.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{taskId}/retry": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Replay an interrupted or failed task from its persisted request descriptor.",
         "responses": {
           "200": {
             "description": "Successful response."

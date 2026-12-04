@@ -169,6 +169,15 @@ export function createOpenApiDocument() {
       '/api/v1/diagnostics': {
         get: operation('system', 'Local runtime diagnostics with secrets redacted.'),
       },
+      '/api/v1/tasks': {
+        get: operation('system', 'Read the durable heavy-task queue and recent records.'),
+      },
+      '/api/v1/tasks/{taskId}/retry': {
+        post: operation(
+          'system',
+          'Replay an interrupted or failed task from its persisted request descriptor.',
+        ),
+      },
       '/api/v1/projects': {
         get: operation('projects', 'List projects.'),
         post: operation('projects', 'Create a project from title and script.'),
