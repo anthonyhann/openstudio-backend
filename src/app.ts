@@ -31,7 +31,7 @@ import {
 import { importVoice, listVoiceCatalog, refreshVoiceTakeAsr, synthesizeVoice } from './voice.js';
 import { providerStatuses } from './voice-providers.js';
 import { setSecret, type SecretName } from './secrets.js';
-import { TaskQueue } from './task-queue.js';
+import { TaskQueue, defaultTaskFile } from './task-queue.js';
 import { analyzeReference, importReference, readReferenceReport } from './reference/analyze.js';
 import { planReferenceReplica, readReplicaPlan } from './reference/plan.js';
 import {
@@ -127,7 +127,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { store } = options;
   const token = options.token ?? process.env.OPENSTUDIO_TOKEN ?? 'dev-local-token';
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024 * 1024 });
-  const tasks = new TaskQueue();
+  const tasks = new TaskQueue({
+    file: process.env.NODE_ENV === 'test' ? undefined : defaultTaskFile(),
+  });
+  await tasks.init();
   await app.register(cors, { origin: true });
   const referenceBodyLimit = 512 * 1024 * 1024;
   app.addContentTypeParser(

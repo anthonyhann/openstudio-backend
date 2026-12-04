@@ -22,12 +22,19 @@ export type CoverChecks = {
 };
 
 function chromePath() {
+  let bundled = '';
+  try {
+    bundled = chromium.executablePath();
+  } catch {
+    // A system browser can still be used when Playwright's browser cache is empty.
+  }
   const candidates = [
     process.env.OPENSTUDIO_CHROME,
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
+    bundled,
   ].filter(Boolean) as string[];
   return candidates.find((candidate) => {
     return existsSync(candidate);

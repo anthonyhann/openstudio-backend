@@ -37,6 +37,7 @@ import {
   referenceSourceSchema,
   type ReferenceState,
 } from './reference/contract.js';
+import { recoverProjectTransactions, writeProjectTransaction } from './project-transaction.js';
 import {
   copyTree,
   ensureDir,
@@ -123,6 +124,7 @@ const DEFAULT_BRAND = (title: string) => ({
 export class ProjectStore {
   readonly root: string;
   readonly events = new EventEmitter();
+  private recoveryDone = false;
 
   constructor(root = process.env.OPENSTUDIO_DATA_DIR ?? join(process.env.HOME ?? process.cwd(), '.openstudio', 'projects')) {
     this.root = resolve(root);
@@ -135,6 +137,13 @@ export class ProjectStore {
   async init() {
     await ensureDir(this.root);
     if (!(await exists(this.indexFile()))) await writeJson(this.indexFile(), { projects: [] });
+    if (this.recoveryDone) return;
+    const entries = await fs.readdir(this.root, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^[a-f0-9-]{36}$/.test(entry.name)) continue;
+      await recoverProjectTransactions(join(this.root, entry.name));
+    }
+    this.recoveryDone = true;
   }
 
   async list(): Promise<ProjectSummary[]> {
@@ -762,11 +771,9 @@ This equal-weight formula is a temporary cold-start prior. After five published 
       changed.push('brand/brand.json');
     }
     if (options.mutation.voice?.takes !== undefined) {
-      await writeJson(join(dir, 'voice', 'takes.json'), options.mutation.voice.takes);
       changed.push('voice/takes.json');
     }
     if (options.mutation.voice?.selectedVoiceId !== undefined) {
-      await writeJson(join(dir, 'voice', 'selection.json'), { voiceTemplateId: options.mutation.voice.selectedVoiceId });
       changed.push('voice/selection.json');
     }
 
@@ -776,16 +783,7 @@ This equal-weight formula is a temporary cold-start prior. After five published 
     const revision = await this.computeRevision(dir, nextManifest, { script, timeline, brand });
     nextManifest.currentRevision = revision;
     const operationId = uid();
-    await fs.writeFile(join(dir, 'script', 'script.md'), `${script}\n`, { mode: 0o600 });
-    await writeJson(join(dir, 'storyboard.json'), {
-      ...timeline,
-      bindings: timeline.shots.map((shot) => ({ shotId: shot.id, adapter: 'native' })),
-    });
-    if (!timeline.custom) {
-      await fs.writeFile(join(dir, 'film.html'), filmHtml(timeline), { mode: 0o600 });
-    }
-    await writeJson(join(dir, 'production.json'), nextManifest);
-    await this.appendOperation(dir, {
+    const receipt: OperationReceipt = {
       id: operationId,
       actor: options.actor,
       baseRevision: manifest.currentRevision,
@@ -793,8 +791,45 @@ This equal-weight formula is a temporary cold-start prior. After five published 
       intent: options.intent,
       changed: [...new Set(changed)],
       at: nextManifest.updatedAt,
-    });
-    await writeJson(join(dir, '.studio', 'undo', `${operationId}.json`), beforeState);
+    };
+    const operationsFile = join(dir, '.studio', 'ops', 'ops.jsonl');
+    const previousOperations = await readText(operationsFile);
+    const files = [
+      { path: 'script/script.md', data: `${script}\n` },
+      {
+        path: 'storyboard.json',
+        data: `${JSON.stringify({
+          ...timeline,
+          bindings: timeline.shots.map((shot) => ({ shotId: shot.id, adapter: 'native' })),
+        }, null, 2)}\n`,
+      },
+      ...(timeline.custom ? [] : [{ path: 'film.html', data: filmHtml(timeline) }]),
+      { path: 'brand/brand.json', data: `${JSON.stringify(brand, null, 2)}\n` },
+      ...(options.mutation.voice
+        ? [
+            {
+              path: 'voice/takes.json',
+              data: `${JSON.stringify(options.mutation.voice.takes ?? beforeVoice.takes, null, 2)}\n`,
+            },
+            {
+              path: 'voice/selection.json',
+              data: `${JSON.stringify({
+                voiceTemplateId:
+                  options.mutation.voice.selectedVoiceId !== undefined
+                    ? options.mutation.voice.selectedVoiceId
+                    : beforeVoice.selectedVoiceId,
+              }, null, 2)}\n`,
+            },
+          ]
+        : []),
+      { path: `.studio/undo/${operationId}.json`, data: `${JSON.stringify(beforeState, null, 2)}\n` },
+      {
+        path: '.studio/ops/ops.jsonl',
+        data: `${previousOperations}${JSON.stringify(receipt)}\n`,
+      },
+      { path: 'production.json', data: `${JSON.stringify(nextManifest, null, 2)}\n` },
+    ];
+    await writeProjectTransaction(dir, files);
     await this.commitHistory(dir, options.intent, revision);
     await this.touchIndex(nextManifest);
     this.emitEvent(id, 'project.changed', { revision, intent: options.intent, actor: options.actor });

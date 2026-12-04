@@ -92,6 +92,7 @@ project/
 - SSE project events for project changes, render/voice progress, gates, candidates, covers and signoff.
 - `GET /api/v1/diagnostics` reports version, tool availability, local paths, Agent/voice/template configuration and actionable warnings without exposing provider keys.
 - One heavy-task queue for voice synthesis, brand extraction, previews, cover rendering and final render (`GET /api/v1/tasks`).
+- Durable task journal: interrupted jobs survive backend restarts as explicit `interrupted` records; mutation writes use a project-local transaction journal with backup and startup rollback.
 - Reference analysis: raw 9:16 upload, FFmpeg cut detection, three keyframes per shot, macOS Vision OCR/face/palette/layout extraction, contact sheet and report.
 - Reference plan: distributes the final script across reference beats, preserves reference timing, ranks native Looks from luminance/palette/layout, maps measured motion/transition profiles into deterministic native motion presets, records capacity warnings and creates an isolated candidate timeline with per-shot reference metadata.
 - Reference fidelity gate: binds the plan, plan hash, candidate film hash, source hash and current revision; renders per-shot candidate stills, samples candidate motion, measures luma/contrast/text-density/palette deltas plus motion energy/direction/transition relation, writes comparison evidence and requires an Owner signoff before the candidate can be accepted.
@@ -229,6 +230,7 @@ Environment:
 - `OPENSTUDIO_VOICE_CATALOG`, `OPENSTUDIO_VOICES_PATH`
 - `OPENSTUDIO_MOTIONGIT_PACKAGES`, `OPENSTUDIO_MOTIONGIT_HELPER`
 - `OPENSTUDIO_COVER_AUTHOR` (author/series lock rendered on generated covers; default `让AI先试试`)
+- `OPENSTUDIO_TASKS_FILE` (durable task journal; desktop defaults to Electron userData)
 - `OPENSTUDIO_AGENT_BASE_URL`, `OPENSTUDIO_AGENT_MODEL`, `OPENSTUDIO_AGENT_API_KEY`
 - `OPENSTUDIO_ALLOW_MOCK=1` only for development
 
