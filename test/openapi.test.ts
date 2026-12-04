@@ -30,3 +30,24 @@ test('the backend serves the generated OpenAPI document', async () => {
   assert.equal(document.info.version, '2026-12-04.1');
   await app.close();
 });
+
+test('every documented path is registered on the Fastify app', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'openstudio-openapi-routes-'));
+  const app = await buildApp({ store: new ProjectStore(root), token: TOKEN });
+  const paths = createOpenApiDocument().paths as Record<
+    string,
+    Partial<Record<'get' | 'post' | 'put' | 'patch' | 'delete', unknown>>
+  >;
+  for (const [path, operations] of Object.entries(paths)) {
+    const url = path.replace(/\{([^}]+)\}/g, ':$1');
+    for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
+      if (!operations[method]) continue;
+      assert.equal(
+        app.hasRoute({ method: method.toUpperCase() as Uppercase<typeof method>, url }),
+        true,
+        `${method.toUpperCase()} ${path} is documented but not registered`,
+      );
+    }
+  }
+  await app.close();
+});
