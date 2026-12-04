@@ -25,6 +25,14 @@ npm run build
 npm test
 ```
 
+After changing a core Zod schema or exported route contract, regenerate the
+checked-in OpenAPI snapshot and run the suite again:
+
+```sh
+npm run contract:export
+npm test
+```
+
 Tests use mock providers where possible. Some integration tests exercise local
 Chrome and FFmpeg; missing system tools should fail loudly rather than silently
 switch providers.
@@ -36,7 +44,8 @@ switch providers.
 - Project data, renders, exports, or user media.
 - Machine-local absolute paths and personal documents.
 - `node_modules/`, `dist/`, `coverage/`, logs, `voices.json`, or generated ISO
-  artifacts.
+  artifacts. `openapi.json` is the intentional, reviewed contract snapshot and
+  must be committed.
 
 Use `.env.example` for variable names only. Redact secrets from logs and bug
 reports.
