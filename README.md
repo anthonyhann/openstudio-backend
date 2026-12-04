@@ -77,7 +77,7 @@ project/
 - Field-level `POST /api/v1/operations`: human and Agent edits to different shots merge; overlapping fields return conflicts.
 - Per-operation undo as a new revision.
 - Atomic candidate snapshots with diffs and live candidate preview through the same film page.
-- Built-in Agent storyboard pass through any OpenAI-compatible Chat Completions endpoint: strict JSON validation, one repair attempt, preserved script/shot IDs/locked shots, run evidence and an isolated `agent` candidate that only a human can accept.
+- Built-in Agent storyboard pass through any OpenAI-compatible Chat Completions endpoint: strict JSON validation, one repair attempt, preserved script/shot IDs/locked shots, ranked-template/capacity/reference-structure context, capacity rejection before candidate creation, run evidence and an isolated `agent` candidate that only a human can accept.
 - TemplateDriver pipeline `inspect → plan → prepare → preview → render`: Native Look templates and a read-only OpenMotion Motion.md adapter both produce isolated `template` candidates; render remains gated behind human acceptance.
 - Template retrieval: `GET /api/v1/projects/:id/templates/recommendations` hard-filters by aspect, readiness, shot duration, title/body/caption capacity and list limits, then ranks eligible templates by semantic cues, visual match, capacity headroom, structure and project history. Blocked templates keep per-shot reasons instead of being silently omitted.
 - Shot capacity is enforced in `prepare` and G3. Oversized copy or impossible timing returns `TEMPLATE_CAPACITY_BLOCKED`; the renderer never truncates copy to make a template fit.
@@ -273,7 +273,7 @@ The suite covers stale revisions, candidate acceptance, human/Agent merge, confl
 ## Deliberate boundaries
 
 - Reference analysis, structural candidate generation, preset-level motion replay, per-shot fidelity evidence, Owner signoff and the desktop comparison workspace are implemented. Bespoke easing-curve reconstruction, true optical-flow recreation and Motion.md recreation remain later R2 steps.
-- The built-in Agent supports a validated exact-coverage re-segmentation pass in addition to treatment over existing shots. Agent-driven template selection/code generation, repair-by-rendering and multi-step tool use remain later Agent milestones.
+- The built-in Agent supports a validated exact-coverage re-segmentation pass in addition to treatment over existing shots. It now receives ranked-template, per-shot capacity and reference-structure context, and overflow copy is rejected for one repair attempt. Native code generation, repair-by-rendering and multi-step tool use remain later Agent milestones.
 - The OpenMotion adapter is read-only Motion.md mapping to Native film. OpenMotion Studio/MCP runtime, template-to-video and reusable-template generation are not embedded yet.
 - MotionGit protected packages are not unpacked or reverse-engineered. Only user-authorized external helper integration belongs in a future adapter.
 - Browser-based performance collection, full cheat bump/learn-from/persona workflows and direct platform upload are not part of this backend.

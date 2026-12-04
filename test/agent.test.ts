@@ -212,6 +212,50 @@ test('agent storyboard repairs one invalid schema response', async () => {
   }
 });
 
+test('agent storyboard receives ranked template context and repairs capacity overflow', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'Agent 容量修复',
+    script: '第一段讲问题。\n\n第二段给证据。\n\n第三段收行动。',
+  });
+  const id = created.json.manifest.id;
+  const overflow = agentOutput(created.json.timeline, ' · 容量失败');
+  overflow.shots[0].body = '这是一段明显超过单镜正文容量的解释文字。'.repeat(8);
+  const valid = agentOutput(created.json.timeline, ' · 容量修复后');
+  const provider = await mockProvider([
+    () => overflow,
+    () => valid,
+  ]);
+  try {
+    setProvider(provider.baseUrl);
+    const result = await api(app, 'POST', `/api/v1/projects/${id}/agent/storyboard`, {
+      baseRevision: created.json.manifest.currentRevision,
+      instructions: '优先使用模板排序里的第一候选。',
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.json));
+    assert.equal(result.json.run.attempts, 2);
+    assert.equal(provider.requests.length, 2);
+    const firstMessages = provider.requests[0]!.messages as Array<{ role: string; content: string }>;
+    const context = firstMessages.find((message) => message.role === 'user')?.content ?? '';
+    assert.match(context, /templateRetrieval/);
+    assert.match(context, /eligible/);
+    assert.match(context, /capacity/);
+    const repairMessages = provider.requests[1]!.messages as Array<{ role: string; content: string }>;
+    assert.match(repairMessages.at(-1)?.content ?? '', /capacity|容量|超出/i);
+    const accepted = await api(
+      app,
+      'POST',
+      `/api/v1/projects/${id}/candidates/${result.json.candidate.id}/accept`,
+    );
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    assert.match(accepted.json.timeline.shots[0].title, /容量修复后/);
+  } finally {
+    clearProvider();
+    await provider.close();
+    await app.close();
+  }
+});
+
 test('agent storyboard fails explicitly when no model is configured', async () => {
   const { app, root } = await setup();
   const created = await api(app, 'POST', '/api/v1/projects', {

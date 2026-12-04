@@ -8,6 +8,8 @@ import { listTemplates } from '../templates.js';
 import { clockSeconds, ensureDir, now, readJson, sha256, uid, writeJson } from '../util.js';
 import { chatCompletion, type ChatMessage } from './client.js';
 import { readAgentConfig } from './config.js';
+import { capacityForLook, evaluateShotCapacity } from '../capacity.js';
+import { recommendTemplates, type TemplateRankingReport } from '../template-ranking.js';
 import {
   agentRunSchema,
   agentStoryboardOutputSchema,
@@ -116,6 +118,8 @@ ${structureRules}
 - accent 可选，必须是 #RRGGBB。
 - motion.preset 只能是 hold / drift / slide-left / slide-right / rise / push / reveal / pulse / mixed；不确定时省略 motion，服务端会保留现值。
 - 如果内容更适合一个小标题、一个解释或一个清单，选择对应 layout，不要所有镜头都用 statement。
+- 输入会包含模板检索排序和逐镜容量。优先使用排名靠前的 eligible 模板风格；如果采用其他 look，必须遵守该 look 的标题/正文/字幕容量。
+- 屏幕文案超容量时只能改写 title/body，绝不能改写、删减或重排口播稿。容量不合格会触发一次修复重试。
 - 输出会进入候选工作区，人工接受前不会覆盖正片。
 
 输出结构：
@@ -155,7 +159,29 @@ function userPrompt(input: {
   lockedShots: string[];
   instructions: string;
   templates: Awaited<ReturnType<typeof listTemplates>>['templates'];
+  ranking: TemplateRankingReport;
+  referenceStructure: Awaited<ReturnType<ProjectStore['readReference']>>['structure'];
 }) {
+  const compactTemplate = (item: TemplateRankingReport['eligible'][number]) => ({
+    templateId: item.templateId,
+    name: item.name,
+    adapter: item.adapter,
+    look: item.look ?? null,
+    status: item.status,
+    score: item.score,
+    reasons: item.reasons,
+    capacity: item.capacity ?? null,
+    overflowShots: item.shots
+      .filter((shot) => shot.status !== 'fit')
+      .slice(0, 8)
+      .map((shot) => ({
+        shotId: shot.shotId,
+        status: shot.status,
+        chars: shot.chars,
+        usage: shot.usage,
+        issues: shot.issues,
+      })),
+  });
   return JSON.stringify(
     {
       task: input.mode === 'resegment'
@@ -176,6 +202,33 @@ function userPrompt(input: {
           description: template.description,
           params: template.params,
         })),
+      templateRetrieval: {
+        schema: input.ranking.schema,
+        source: input.ranking.source,
+        shotCount: input.ranking.shotCount,
+        summary: input.ranking.summary,
+        eligible: input.ranking.eligible.slice(0, 4).map(compactTemplate),
+        blocked: input.ranking.blocked.slice(0, 3).map(compactTemplate),
+      },
+      referenceStructure: input.referenceStructure
+        ? {
+            status: input.referenceStructure.status,
+            summary: input.referenceStructure.summary,
+            findings: input.referenceStructure.findings,
+            recommendations: input.referenceStructure.recommendations,
+            shots: input.referenceStructure.shots.slice(0, 8).map((shot) => ({
+              targetShotId: shot.targetShotId,
+              status: shot.structure.status,
+              score: shot.structure.score,
+              expectedLayout: shot.structure.expectedLayout,
+              targetLayout: shot.target.layout,
+              timingRatio: shot.timing.ratio,
+              motionScore: shot.structure.motionScore,
+              copyScore: shot.structure.copyScore,
+              issues: shot.issues,
+            })),
+          }
+        : null,
       currentShots: input.timeline.shots.map((shot) => ({
         id: shot.id,
         t0: shot.t0,
@@ -203,6 +256,7 @@ function semanticErrors(
   timeline: Timeline,
   mode: StoryboardMode,
   script: string,
+  lockedShots: Set<string>,
 ) {
   const errors: string[] = [];
   const actual = output.shots.map((shot) => shot.id);
@@ -237,6 +291,36 @@ function semanticErrors(
   }, 0);
   if (total > 180) errors.push(`total duration ${total.toFixed(2)}s exceeds 180s`);
   if (total < 3) errors.push(`total duration ${total.toFixed(2)}s is shorter than 3s`);
+  for (const [index, proposed] of output.shots.entries()) {
+    const current = timeline.shots[index];
+    if (mode === 'treatment' && current && lockedShots.has(current.id)) continue;
+    const duration =
+      proposed.duration ??
+      (mode === 'treatment' && current ? current.t1 - current.t0 : 0);
+    const caption =
+      mode === 'resegment' ? proposed.narration ?? '' : current?.caption ?? '';
+    if (duration <= 0 || !caption) continue;
+    const fit = evaluateShotCapacity(
+      {
+        id: mode === 'treatment' ? current?.id ?? proposed.id : proposed.id,
+        title: proposed.title,
+        body: proposed.body,
+        caption,
+        layout: proposed.layout,
+        t0: 0,
+        t1: duration,
+      },
+      capacityForLook(proposed.look),
+    );
+    if (fit.status === 'overflow') {
+      errors.push(
+        `${proposed.id} exceeds ${proposed.look} capacity: ${fit.issues
+          .filter((issue) => issue.severity === 'error')
+          .map((issue) => issue.message)
+          .join('; ')}`,
+      );
+    }
+  }
   return errors;
 }
 
@@ -331,12 +415,14 @@ export async function generateAgentStoryboard(
       currentRevision: manifest.currentRevision,
     });
   }
-  const [script, timeline, brand, templates, config] = await Promise.all([
+  const [script, timeline, brand, templates, config, reference, ranking] = await Promise.all([
     store.readScript(projectId),
     store.readTimeline(projectId),
     store.readBrand(projectId),
     listTemplates(),
     readAgentConfig(),
+    store.readReference(projectId),
+    recommendTemplates(store, projectId, { source: 'auto' }),
   ]);
   if (!config.configured) {
     throw Object.assign(new Error('Agent model is not configured. Set base URL and model first.'), {
@@ -379,7 +465,13 @@ export async function generateAgentStoryboard(
   const runRoot = join(runsRoot(store, projectId), run.id);
   await ensureDir(runRoot);
   await saveRun(store, run);
-  emitRun(store, run, 'context', '整理脚本、品牌和模板上下文', 8);
+  emitRun(
+    store,
+    run,
+    'context',
+    `整理脚本、品牌、模板排序（${ranking.eligible[0]?.name ?? '无可用模板'}）和容量上下文`,
+    8,
+  );
 
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt(mode) },
@@ -394,6 +486,8 @@ export async function generateAgentStoryboard(
         lockedShots: [...lockedShots],
         instructions: input.instructions?.trim().slice(0, 2000) ?? '',
         templates: templates.templates,
+        ranking,
+        referenceStructure: reference.structure,
       }),
     },
   ];
@@ -430,7 +524,7 @@ export async function generateAgentStoryboard(
           .map((issue) => `${issue.path.join('.') || 'root'}: ${issue.message}`)
           .join('; ');
       } else {
-        const errors = semanticErrors(schema.data, timeline, mode, script);
+        const errors = semanticErrors(schema.data, timeline, mode, script, lockedShots);
         if (errors.length) validationError = errors.join('; ');
         else {
           parsed = schema.data;
