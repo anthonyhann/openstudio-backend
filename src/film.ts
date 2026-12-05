@@ -202,11 +202,21 @@ export function filmHtml(value: Timeline) {
   .progress { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * 4); background: rgba(255,255,255,.08); }
   .progress > i { display: block; height: 100%; width: 0; background: var(--accent); }
   .corner { position: absolute; right: calc(var(--u) * 56); bottom: calc(var(--u) * 28); color: var(--chrome); opacity: .65; font: calc(var(--u) * 15)/1 "SF Mono", Menlo, monospace; letter-spacing: .05em; }
+  .native-bg { position: absolute; inset: 0; z-index: 0; }
+  .native-layers { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .native-layer { position: absolute; box-sizing: border-box; overflow: hidden; }
+  .native-layer.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .native-layer.badge { display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+  .native-layer.shape, .native-layer.line { min-width: 1px; min-height: 1px; }
+  #stage[data-native="1"] .wash { opacity: .12; }
+  #stage[data-native="1"] .content { display: none; }
+  .caption { z-index: 6; }
+  .top { position: relative; z-index: 5; }
 </style>
 </head>
 <body>
 <div id="stage">
-  <div class="wash"></div><div class="grain"></div>
+  <div class="wash"></div><div class="grain"></div><div class="native-bg" id="nativeBg"></div>
   <div class="safe">
     <div class="top"><div class="brand"><span class="mark"></span><span>OPENSTUDIO</span></div><span class="kicker" id="kicker"></span></div>
     <div class="content"><div class="layout" id="layout">
@@ -216,6 +226,7 @@ export function filmHtml(value: Timeline) {
       <div class="list" id="list"></div>
       <div class="quote" id="quote"></div>
     </div></div>
+    <div class="native-layers" id="nativeLayers"></div>
     <div class="caption" id="caption"></div>
   </div>
   <div class="corner" id="corner">00:00</div>
@@ -233,6 +244,8 @@ export function filmHtml(value: Timeline) {
   const kicker = document.getElementById('kicker');
   const list = document.getElementById('list');
   const quote = document.getElementById('quote');
+  const nativeBg = document.getElementById('nativeBg');
+  const nativeLayers = document.getElementById('nativeLayers');
   const progress = document.getElementById('progress');
   const corner = document.getElementById('corner');
   const params = new URLSearchParams(location.search);
@@ -243,6 +256,62 @@ export function filmHtml(value: Timeline) {
     const s = Math.max(0, Math.round(t));
     return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
   };
+  function drawNative(h, local, unit) {
+    const spec = h.visual && h.visual.nativeShot;
+    nativeLayers.replaceChildren();
+    nativeBg.style.background = '';
+    stage.dataset.native = spec ? '1' : '';
+    if (!spec || !Array.isArray(spec.layers)) return;
+    if (spec.background) {
+      const bg = spec.background;
+      nativeBg.style.background = bg.kind === 'solid' || bg.colors.length === 1
+        ? bg.colors[0]
+        : 'linear-gradient(' + (bg.angle ?? 150) + 'deg, ' + bg.colors.join(', ') + ')';
+    }
+    for (const layer of spec.layers) {
+      const el = document.createElement('div');
+      el.className = 'native-layer ' + layer.kind;
+      el.style.left = (layer.box.x * 100).toFixed(3) + '%';
+      el.style.top = (layer.box.y * 100).toFixed(3) + '%';
+      el.style.width = (layer.box.w * 100).toFixed(3) + '%';
+      el.style.height = (layer.box.h * 100).toFixed(3) + '%';
+      if (layer.fill) el.style.background = layer.fill;
+      if (layer.stroke) el.style.border = Math.max(0.5, layer.strokeWidth || 1) * unit + 'px solid ' + layer.stroke;
+      if (layer.kind === 'shape') {
+        el.style.borderRadius = layer.shape === 'circle' ? '50%' : (layer.radius || 0) * unit + 'px';
+      }
+      if (layer.kind === 'line') {
+        el.style.borderRadius = '999px';
+      }
+      if (layer.text !== undefined) el.textContent = layer.text;
+      if (layer.color) el.style.color = layer.color;
+      if (layer.fontSize) el.style.fontSize = 'calc(var(--u) * ' + layer.fontSize + ')';
+      if (layer.fontWeight) el.style.fontWeight = String(layer.fontWeight);
+      if (layer.align) el.style.textAlign = layer.align;
+      if (layer.letterSpacing !== undefined) el.style.letterSpacing = layer.letterSpacing * unit + 'px';
+      if (layer.lineHeight !== undefined) el.style.lineHeight = String(layer.lineHeight);
+      if (layer.kind === 'badge') {
+        el.style.background = layer.fill || 'rgba(255,255,255,.1)';
+        el.style.padding = '0 ' + (14 * unit) + 'px';
+      }
+      const duration = Math.max(0.05, Number(layer.duration) || 0.4);
+      const delay = Math.max(0, Number(layer.delay) || 0);
+      const progress = layer.enter === 'none' ? 1 : clamp((local - delay) / duration, 0, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const travel = (1 - eased) * 48 * unit;
+      let transform = '';
+      let opacity = (layer.opacity ?? 1) * (layer.enter === 'none' ? 1 : eased);
+      if (layer.enter === 'rise') transform += 'translateY(' + travel.toFixed(2) + 'px) ';
+      else if (layer.enter === 'slide-left') transform += 'translateX(' + travel.toFixed(2) + 'px) ';
+      else if (layer.enter === 'slide-right') transform += 'translateX(' + (-travel).toFixed(2) + 'px) ';
+      else if (layer.enter === 'push') transform += 'scale(' + (1 - (1 - eased) * 0.08).toFixed(4) + ') ';
+      else if (layer.enter === 'reveal') opacity = (layer.opacity ?? 1) * (0.12 + eased * 0.88);
+      if (layer.rotate) transform += 'rotate(' + layer.rotate + 'deg) ';
+      el.style.transform = transform.trim();
+      el.style.opacity = clamp(opacity, 0, 1).toFixed(4);
+      nativeLayers.appendChild(el);
+    }
+  }
   function draw(t) {
     const time = clamp(Number(t) || 0, 0, Math.max(0, data.duration - 0.0001));
     const shot = data.shots.find((s) => time >= s.t0 && time < s.t1) || data.shots[data.shots.length - 1];
@@ -278,6 +347,7 @@ export function filmHtml(value: Timeline) {
     const enter = clamp(local / motionDuration, 0, 1);
     const ease = 1 - Math.pow(1 - enter, 3);
     const unit = stage.clientWidth / 1080;
+    drawNative(h, local, unit);
     const travel = 120 * intensity * unit;
     let tx = 0;
     let ty = 0;

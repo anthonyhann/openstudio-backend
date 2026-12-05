@@ -2,6 +2,7 @@ import type { GateId, GateRun, Signoff } from './contract.js';
 import { coverHash } from './covers.js';
 import { type ProjectStore } from './project-store.js';
 import { capacityForLook, evaluateShotCapacity } from './capacity.js';
+import { nativeShotSchema } from './native-shot.js';
 import { exists, hashFile, now, sha256, uid } from './util.js';
 
 type Check = { name: string; status: 'pass' | 'fail' | 'blocked' | 'not_run'; detail: string };
@@ -107,15 +108,27 @@ export async function runGate(store: ProjectStore, id: string, gate: GateId): Pr
       maxShot = Math.max(maxShot, shot.t1 - shot.t0);
       pass(`copy:${shot.id}`, !/TODO|占位|Lorem/i.test(`${shot.kicker}${shot.title}${shot.body}`), shot.title);
       if (!customFilm) {
-        const capacity = evaluateShotCapacity(shot, capacityForLook(shot.look));
-        const errors = capacity.issues
-          .filter((issue) => issue.severity === 'error')
-          .map((issue) => issue.message);
-        pass(
-          `capacity:${shot.id}`,
-          capacity.status !== 'overflow',
-          errors.length ? errors.join('；') : capacity.status,
-        );
+        const hasNativeShot = Boolean(shot.visual && shot.visual.nativeShot !== undefined);
+        const nativeShot = nativeShotSchema.safeParse(shot.visual?.nativeShot);
+        if (hasNativeShot) {
+          pass(
+            `native-shot:${shot.id}`,
+            nativeShot.success,
+            nativeShot.success
+              ? `${nativeShot.data.layers.length} deterministic layers`
+              : nativeShot.error.issues.map((issue) => issue.message).join('；'),
+          );
+        } else {
+          const capacity = evaluateShotCapacity(shot, capacityForLook(shot.look));
+          const errors = capacity.issues
+            .filter((issue) => issue.severity === 'error')
+            .map((issue) => issue.message);
+          pass(
+            `capacity:${shot.id}`,
+            capacity.status !== 'overflow',
+            errors.length ? errors.join('；') : capacity.status,
+          );
+        }
       }
     }
     pass('timeline-contiguous', noOverlap, 'no gaps or overlaps');

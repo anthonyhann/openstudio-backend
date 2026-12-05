@@ -69,6 +69,7 @@ import { collectDiagnostics } from './diagnostics.js';
 import { createOpenApiDocument } from './openapi.js';
 import { recommendTemplates } from './template-ranking.js';
 import { autoFitTemplate } from './template-auto-fit.js';
+import { applyNativeShot, autoNativeShot } from './native-shot-service.js';
 import { buildPreflight } from './preflight.js';
 import { asrStatus, triggerAsrModelDownload } from './asr.js';
 import {
@@ -226,7 +227,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     product: 'OpenStudio',
     contractVersion: CONTRACT_VERSION,
-    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
+    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'native-shot', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
     chrome: process.env.OPENSTUDIO_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     voiceProviders: ['voicebox', 'openfilm providers', 'mock in test'],
   }));
@@ -780,6 +781,42 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     return autoFitTemplate(store, id, {
       baseRevision: body.baseRevision,
       ...(body.templateId ? { templateId: body.templateId } : {}),
+    });
+  });
+
+  app.post('/api/v1/projects/:id/shots/:shotId/native-shot/auto', async (request) => {
+    const { id, shotId } = request.params as { id: string; shotId: string };
+    const body = (request.body ?? {}) as {
+      baseRevision?: string;
+      actor?: string;
+      kind?: 'human' | 'agent';
+    };
+    if (!body.baseRevision) {
+      throw Object.assign(new Error('baseRevision required'), { statusCode: 400 });
+    }
+    return autoNativeShot(store, id, {
+      baseRevision: body.baseRevision,
+      shotId,
+      actor: body.kind === 'agent' ? agent(body.actor) : human(body.actor),
+    });
+  });
+
+  app.post('/api/v1/projects/:id/shots/:shotId/native-shot', async (request) => {
+    const { id, shotId } = request.params as { id: string; shotId: string };
+    const body = (request.body ?? {}) as {
+      baseRevision?: string;
+      spec?: unknown;
+      actor?: string;
+      kind?: 'human' | 'agent';
+    };
+    if (!body.baseRevision || body.spec === undefined) {
+      throw Object.assign(new Error('baseRevision and spec required'), { statusCode: 400 });
+    }
+    return applyNativeShot(store, id, {
+      baseRevision: body.baseRevision,
+      shotId,
+      spec: body.spec,
+      actor: body.kind === 'agent' ? agent(body.actor) : human(body.actor),
     });
   });
 

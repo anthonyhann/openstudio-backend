@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenStudio Local API",
-    "version": "2026-12-05.1",
+    "version": "2026-12-05.2",
     "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
     "license": {
       "name": "MIT"
@@ -383,6 +383,32 @@
           "templates"
         ],
         "summary": "Apply a ranked template, split overflowing shots and create an isolated candidate.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/shots/{shotId}/native-shot/auto": {
+      "post": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Generate a deterministic native code shot and create an isolated candidate.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/shots/{shotId}/native-shot": {
+      "post": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Apply a validated native shot DSL and create an isolated candidate.",
         "responses": {
           "200": {
             "description": "Successful response."
@@ -3401,6 +3427,212 @@
           "splits",
           "issues",
           "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "NativeShot": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.native-shot/1"
+          },
+          "summary": {
+            "default": "",
+            "type": "string",
+            "maxLength": 400
+          },
+          "background": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "solid",
+                  "gradient"
+                ]
+              },
+              "colors": {
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                }
+              },
+              "angle": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 360
+              }
+            },
+            "required": [
+              "kind",
+              "colors"
+            ],
+            "additionalProperties": false
+          },
+          "layers": {
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "shape",
+                    "line",
+                    "badge"
+                  ]
+                },
+                "box": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "w": {
+                      "type": "number",
+                      "minimum": 0.002,
+                      "maximum": 1
+                    },
+                    "h": {
+                      "type": "number",
+                      "minimum": 0.002,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "w",
+                    "h"
+                  ],
+                  "additionalProperties": false
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 180
+                },
+                "shape": {
+                  "type": "string",
+                  "enum": [
+                    "rect",
+                    "circle"
+                  ]
+                },
+                "fill": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "stroke": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "strokeWidth": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 24
+                },
+                "radius": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 200
+                },
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "fontSize": {
+                  "type": "number",
+                  "minimum": 10,
+                  "maximum": 180
+                },
+                "fontWeight": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 900
+                },
+                "align": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ]
+                },
+                "letterSpacing": {
+                  "type": "number",
+                  "minimum": -6,
+                  "maximum": 20
+                },
+                "lineHeight": {
+                  "type": "number",
+                  "minimum": 0.8,
+                  "maximum": 2
+                },
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "rotate": {
+                  "type": "number",
+                  "minimum": -45,
+                  "maximum": 45
+                },
+                "enter": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "fade",
+                    "rise",
+                    "slide-left",
+                    "slide-right",
+                    "push",
+                    "reveal"
+                  ]
+                },
+                "delay": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 4
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 3
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "box"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schema",
+          "summary",
+          "layers"
         ],
         "additionalProperties": false
       },

@@ -19,6 +19,7 @@ import {
 import { referenceStructureReportSchema } from './reference/structure.js';
 import { templateRankingReportSchema } from './template-ranking.js';
 import { templateAutoFitReportSchema } from './template-auto-fit.js';
+import { nativeShotSchema } from './native-shot.js';
 
 type JsonObject = Record<string, unknown>;
 
@@ -84,6 +85,7 @@ export function createOpenApiDocument() {
     ContentPrediction: component(contentPredictionSchema),
     TemplateRankingReport: component(templateRankingReportSchema),
     TemplateAutoFitReport: component(templateAutoFitReportSchema),
+    NativeShot: component(nativeShotSchema),
     ReferenceStructureReport: component(referenceStructureReportSchema),
     ProjectSnapshot: {
       type: 'object',
@@ -243,6 +245,18 @@ export function createOpenApiDocument() {
         post: operation(
           'templates',
           'Apply a ranked template, split overflowing shots and create an isolated candidate.',
+        ),
+      },
+      '/api/v1/projects/{id}/shots/{shotId}/native-shot/auto': {
+        post: operation(
+          'templates',
+          'Generate a deterministic native code shot and create an isolated candidate.',
+        ),
+      },
+      '/api/v1/projects/{id}/shots/{shotId}/native-shot': {
+        post: operation(
+          'templates',
+          'Apply a validated native shot DSL and create an isolated candidate.',
         ),
       },
       '/api/v1/projects/{id}/reference/structure-report': {
