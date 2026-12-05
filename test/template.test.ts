@@ -447,3 +447,36 @@ test('auto-fit blocks when the shot is too short to split safely', async () => {
   );
   await app.close();
 });
+
+test('native templates remain eligible outside 9:16', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '横屏模板',
+    script: '横屏第一段讲判断。\n\n横屏第二段给证据。\n\n横屏第三段收行动。',
+    format: { aspect: '16:9' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  assert.equal(created.json.manifest.format.aspect, '16:9');
+  const id = created.json.manifest.id;
+  const catalog = await api(app, 'GET', '/api/v1/templates');
+  const native = catalog.json.templates.find((template: any) => template.id === 'native:signal');
+  assert.ok(native.aspect.includes('16:9'));
+
+  const ranked = await api(app, 'GET', `/api/v1/projects/${id}/templates/recommendations`);
+  assert.equal(ranked.status, 200, JSON.stringify(ranked.json));
+  assert.ok(ranked.json.eligible.length >= 4, JSON.stringify(ranked.json.summary));
+  assert.equal(
+    ranked.json.blocked.some((item: any) =>
+      item.issues.some((issue: any) => issue.code === 'aspect-unsupported'),
+    ),
+    false,
+  );
+
+  const prepared = await api(app, 'POST', `/api/v1/projects/${id}/templates/prepare`, {
+    templateId: 'native:signal',
+    baseRevision: created.json.manifest.currentRevision,
+  });
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.json));
+  assert.equal(prepared.json.candidate.origin, 'template');
+  await app.close();
+});

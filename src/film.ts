@@ -310,6 +310,19 @@ export function filmHtml(value: Timeline) {
       el.style.transform = transform.trim();
       el.style.opacity = clamp(opacity, 0, 1).toFixed(4);
       nativeLayers.appendChild(el);
+      if (layer.kind === 'text' || layer.kind === 'badge') {
+        let size = layer.fontSize || 30;
+        let guard = 0;
+        while (
+          el.scrollHeight > el.clientHeight + 1 &&
+          size > 14 &&
+          guard < 18
+        ) {
+          size = Math.max(14, size - Math.max(1, Math.round(size * 0.08)));
+          el.style.fontSize = 'calc(var(--u) * ' + size + ')';
+          guard++;
+        }
+      }
     }
   }
   function draw(t) {

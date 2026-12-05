@@ -86,6 +86,7 @@ project/
 - Agent native shot: `POST /api/v1/projects/:id/agent/native-shot` gives the configured model the shot, full script, template ranking, capacity and reference structure, then accepts only a validated `openstudio.native-shot/1` object. Unknown numeric claims are rejected, one repair attempt is allowed, and the candidate remains an isolated Agent candidate.
 - Locked shots reject Agent writes; only the owner can unlock.
 - Native template family: Signal, Editorial, Paper and Terminal with per-shot parameters.
+- Native templates now declare 9:16, 16:9 and 1:1 support; Native Shot text layers auto-shrink to their boxes when the same composition is rendered in a different aspect.
 - MotionGit `.motion` packages are discoverable as opaque user-provided assets. This build does not execute their protected internals.
 - Playwright/Chrome frame capture plus FFmpeg H.264/AAC rendering.
 - 16:9 / 9:16 / 1:1 project formats; custom `film.html` entries expose the same `window.film.frame(t)` contract.
