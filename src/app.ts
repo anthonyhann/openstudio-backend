@@ -228,7 +228,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     product: 'OpenStudio',
     contractVersion: CONTRACT_VERSION,
-    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'native-shot', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
+    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'native-shot', 'format-variants', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
     chrome: process.env.OPENSTUDIO_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     voiceProviders: ['voicebox', 'openfilm providers', 'mock in test'],
   }));
@@ -429,6 +429,29 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       ...(body.format ? { format: body.format } : {}),
     });
     return reply.code(201).send(snapshot);
+  });
+
+  app.post('/api/v1/projects/:id/variants', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as {
+      baseRevision?: string;
+      aspect?: '9:16' | '16:9' | '1:1';
+      title?: string;
+      actor?: string;
+      kind?: 'human' | 'agent';
+    };
+    if (!body.baseRevision || !body.aspect) {
+      throw Object.assign(new Error('baseRevision and aspect required'), { statusCode: 400 });
+    }
+    if (!['9:16', '16:9', '1:1'].includes(body.aspect)) {
+      throw Object.assign(new Error('aspect must be 9:16, 16:9 or 1:1'), { statusCode: 400 });
+    }
+    return store.createFormatVariant(id, {
+      baseRevision: body.baseRevision,
+      aspect: body.aspect,
+      title: body.title,
+      actor: body.kind === 'agent' ? agent(body.actor) : human(body.actor),
+    });
   });
 
   app.get('/api/v1/projects/:id', async (request) => {

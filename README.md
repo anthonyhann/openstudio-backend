@@ -4,7 +4,7 @@
 
 **Local-first engine for human + Agent video production — projects, voice, deterministic rendering, covers, G0–G8 gates and publish packages.**
 
-[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--05.3-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--06.1-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Quickstart](#-quickstart) · [Desktop app](https://github.com/anthonyhann/openstudio-frontend) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
@@ -14,7 +14,7 @@ OpenStudio is a local-first production engine for human + Agent video editing. T
 
 > **Status:** beta, macOS Apple Silicon first. Human signoff and manual publishing are deliberate boundaries, not missing automation.
 
-The API contract is `2026-12-05.3`. The project directory is the source of truth; SQLite is not required.
+The API contract is `2026-12-06.1`. The project directory is the source of truth; SQLite is not required.
 
 The runtime contract is also published as [OpenAPI 3.1](openapi.json) at `GET /api/v1/openapi.json`. After changing a core Zod schema, run `npm run contract:export`; `npm test` fails when the checked-in snapshot drifts.
 
@@ -46,7 +46,7 @@ Then start the [desktop app](https://github.com/anthonyhann/openstudio-frontend)
 
 **For AI agents:** paste this into your coding agent:
 
-> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-05.3` before making changes. Never commit provider keys, local projects, voice samples or signing material.
+> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-06.1` before making changes. Never commit provider keys, local projects, voice samples or signing material.
 
 ## Project layout
 
@@ -87,6 +87,7 @@ project/
 - Locked shots reject Agent writes; only the owner can unlock.
 - Native template family: Signal, Editorial, Paper and Terminal with per-shot parameters.
 - Native templates now declare 9:16, 16:9 and 1:1 support; Native Shot text layers auto-shrink to their boxes when the same composition is rendered in a different aspect.
+- Format variants: `POST /api/v1/projects/:id/variants` creates an independent project in another aspect. It copies script, timeline labels, voice takes/audio, assets and Brand Kit, strips reference-only bindings, and deliberately does not copy gates, signs, covers, renders, candidates or predictions.
 - MotionGit `.motion` packages are discoverable as opaque user-provided assets. This build does not execute their protected internals.
 - Playwright/Chrome frame capture plus FFmpeg H.264/AAC rendering.
 - 16:9 / 9:16 / 1:1 project formats; custom `film.html` entries expose the same `window.film.frame(t)` contract.

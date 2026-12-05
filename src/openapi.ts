@@ -196,6 +196,12 @@ export function createOpenApiDocument() {
       '/api/v1/projects/{id}/script': {
         post: operation('projects', 'Update script and rebuild the deterministic timeline.', projectResponse),
       },
+      '/api/v1/projects/{id}/variants': {
+        post: operation(
+          'projects',
+          'Copy the project into an independent aspect variant with script, voice and assets.',
+        ),
+      },
       '/api/v1/projects/{id}/timeline': {
         post: operation('projects', 'Update reversible timeline parameters.', projectResponse),
       },

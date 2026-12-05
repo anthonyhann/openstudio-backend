@@ -327,6 +327,70 @@ This equal-weight formula is a temporary cold-start prior. After five published 
     return this.snapshot(id);
   }
 
+  async createFormatVariant(
+    id: string,
+    input: {
+      baseRevision: string;
+      aspect: '9:16' | '16:9' | '1:1';
+      title?: string;
+      actor?: { kind: 'human' | 'agent'; id: string };
+    },
+  ) {
+    const source = await this.readManifest(id);
+    if (source.currentRevision !== input.baseRevision) {
+      throw Object.assign(new Error('revision conflict'), {
+        statusCode: 409,
+        currentRevision: source.currentRevision,
+      });
+    }
+    if (source.format.aspect === input.aspect) {
+      throw Object.assign(new Error(`project is already ${input.aspect}`), { statusCode: 409 });
+    }
+    const sourceTimeline = await this.readTimeline(id);
+    if (sourceTimeline.custom) {
+      throw Object.assign(new Error('custom film projects cannot be reflowed automatically'), {
+        statusCode: 409,
+      });
+    }
+    const script = await this.readScript(id);
+    const title = (
+      input.title?.trim() || `${source.title} · ${input.aspect}`
+    ).slice(0, 120);
+    const created = await this.create({
+      title,
+      script,
+      format: { aspect: input.aspect, fps: source.format.fps },
+      actor: input.actor,
+    });
+    const target = this.projectDir(created.manifest.id);
+    await copyTree(this.path(id, 'brand'), join(target, 'brand'));
+    await copyTree(this.path(id, 'voice'), join(target, 'voice'));
+    await copyTree(this.path(id, 'assets'), join(target, 'assets'));
+    await copyTree(this.path(id, 'pages'), join(target, 'pages'));
+    const targetTimeline: Timeline = {
+      ...structuredClone(sourceTimeline),
+      width: created.timeline.width,
+      height: created.timeline.height,
+      fps: source.format.fps,
+      title,
+      shots: sourceTimeline.shots.map((shot) => {
+        const { reference: _reference, ...rest } = shot;
+        return rest;
+      }),
+    };
+    const project = await this.mutate(created.manifest.id, {
+      baseRevision: created.manifest.currentRevision,
+      actor: input.actor ?? { kind: 'human', id: 'owner' },
+      intent: `create ${input.aspect} format variant`,
+      mutation: { timeline: targetTimeline },
+    });
+    return {
+      project,
+      sourceProjectId: id,
+      sourceRevision: source.currentRevision,
+    };
+  }
+
   async readManifest(id: string): Promise<ProjectManifest> {
     const value = await readJsonOrNull<unknown>(this.path(id, 'production.json'));
     if (!value) throw Object.assign(new Error('project not found'), { statusCode: 404 });
