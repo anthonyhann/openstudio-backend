@@ -57,6 +57,7 @@ import {
 } from './reference/fidelity.js';
 import { publicAgentConfig, updateAgentConfig } from './agent/config.js';
 import { generateAgentStoryboard, readAgentRuns } from './agent/storyboard.js';
+import { generateAgentNativeShot } from './agent/native-shot.js';
 import {
   importMotionTemplateLibrary,
   inspectTemplate,
@@ -921,6 +922,28 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
           baseRevision: body.baseRevision!,
           instructions: body.instructions,
           mode: body.mode,
+        }),
+      { retry: taskRetry(request, body) },
+    );
+  });
+
+  app.post('/api/v1/projects/:id/agent/native-shot', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as {
+      baseRevision?: string;
+      shotId?: string;
+      instructions?: string;
+    };
+    if (!body.baseRevision || !body.shotId) {
+      throw Object.assign(new Error('baseRevision and shotId required'), { statusCode: 400 });
+    }
+    return tasks.run(
+      'agent-native-shot',
+      () =>
+        generateAgentNativeShot(store, id, {
+          baseRevision: body.baseRevision!,
+          shotId: body.shotId!,
+          instructions: body.instructions,
         }),
       { retry: taskRetry(request, body) },
     );

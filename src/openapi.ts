@@ -268,6 +268,12 @@ export function createOpenApiDocument() {
       '/api/v1/projects/{id}/agent/storyboard': {
         post: operation('agent', 'Generate a storyboard candidate from the current script.'),
       },
+      '/api/v1/projects/{id}/agent/native-shot': {
+        post: operation(
+          'agent',
+          'Generate a validated Native Shot DSL candidate for one shot.',
+        ),
+      },
       '/api/v1/projects/{id}/previews': {
         post: operation('preview', 'Render deterministic stills for the 3d preview gate.'),
       },

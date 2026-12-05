@@ -7,6 +7,7 @@ import test from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { ProjectStore } from '../src/project-store.js';
+import { autoNativeShotForShot } from '../src/native-shot.js';
 
 process.env.NODE_ENV = 'test';
 process.env.OPENSTUDIO_ALLOW_MOCK = '1';
@@ -249,6 +250,113 @@ test('agent storyboard receives ranked template context and repairs capacity ove
     );
     assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
     assert.match(accepted.json.timeline.shots[0].title, /容量修复后/);
+  } finally {
+    clearProvider();
+    await provider.close();
+    await app.close();
+  }
+});
+
+test('agent native shot returns a validated DSL candidate', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'Agent 原生镜头',
+    script: '第一镜交给 Agent 设计。\n\n第二镜保持不变。',
+  });
+  const id = created.json.manifest.id;
+  const shot = created.json.timeline.shots[0];
+  const spec = autoNativeShotForShot(shot);
+  spec.summary = 'Agent 为第一镜生成原生图层';
+  const provider = await mockProvider([() => spec]);
+  try {
+    setProvider(provider.baseUrl);
+    const result = await api(app, 'POST', `/api/v1/projects/${id}/agent/native-shot`, {
+      baseRevision: created.json.manifest.currentRevision,
+      shotId: shot.id,
+      instructions: '做成强对比的知识卡。',
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.json));
+    assert.equal(result.json.run.intent, 'native-shot');
+    assert.equal(result.json.run.shotId, shot.id);
+    assert.equal(result.json.candidate.origin, 'agent');
+    assert.equal(result.json.spec.schema, 'openstudio.native-shot/1');
+    assert.ok(result.json.spec.layers.length > 0);
+
+    const accepted = await api(
+      app,
+      'POST',
+      `/api/v1/projects/${id}/candidates/${result.json.candidate.id}/accept`,
+    );
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    const acceptedShot = accepted.json.timeline.shots.find((item: any) => item.id === shot.id);
+    assert.equal(acceptedShot.visual.nativeShot.schema, 'openstudio.native-shot/1');
+    const gate = await api(app, 'POST', `/api/v1/projects/${id}/gates/G3/run`, {});
+    assert.equal(gate.json.status, 'pass', JSON.stringify(gate.json.checks));
+    const runs = await api(app, 'GET', `/api/v1/projects/${id}/agent/runs`);
+    assert.equal(runs.json.runs[0].intent, 'native-shot');
+    assert.equal(runs.json.runs[0].shotId, shot.id);
+  } finally {
+    clearProvider();
+    await provider.close();
+    await app.close();
+  }
+});
+
+test('agent native shot rejects invented numbers and repairs once', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'Agent 原生修复',
+    script: '第一镜没有百分比。\n\n第二镜。',
+  });
+  const id = created.json.manifest.id;
+  const shot = created.json.timeline.shots[0];
+  const invalid = autoNativeShotForShot(shot);
+  invalid.layers[0]!.text = '100% 提升';
+  const valid = autoNativeShotForShot(shot);
+  valid.summary = '修复后的原生镜头';
+  const provider = await mockProvider([() => invalid, () => valid]);
+  try {
+    setProvider(provider.baseUrl);
+    const result = await api(app, 'POST', `/api/v1/projects/${id}/agent/native-shot`, {
+      baseRevision: created.json.manifest.currentRevision,
+      shotId: shot.id,
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.json));
+    assert.equal(result.json.run.attempts, 2);
+    assert.equal(provider.requests.length, 2);
+    const second = provider.requests[1]!.messages as Array<{ role: string; content: string }>;
+    assert.match(second.at(-1)?.content ?? '', /unsupported number 100%/);
+    assert.match(result.json.spec.summary, /修复后/);
+  } finally {
+    clearProvider();
+    await provider.close();
+    await app.close();
+  }
+});
+
+test('agent native shot is blocked for a locked shot before calling the model', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'Agent 原生锁定',
+    script: '第一镜锁定。\n\n第二镜。',
+  });
+  const id = created.json.manifest.id;
+  const shotId = created.json.timeline.shots[0].id;
+  const locked = await api(app, 'POST', `/api/v1/projects/${id}/locks`, {
+    baseRevision: created.json.manifest.currentRevision,
+    locks: { shots: [shotId] },
+  });
+  assert.equal(locked.status, 200, JSON.stringify(locked.json));
+  const provider = await mockProvider([() => ({})]);
+  try {
+    setProvider(provider.baseUrl);
+    const result = await api(app, 'POST', `/api/v1/projects/${id}/agent/native-shot`, {
+      baseRevision: locked.json.manifest.currentRevision,
+      shotId,
+    });
+    assert.equal(result.status, 409, JSON.stringify(result.json));
+    assert.match(result.json.error, /locked/i);
+    assert.equal(provider.requests.length, 0);
   } finally {
     clearProvider();
     await provider.close();

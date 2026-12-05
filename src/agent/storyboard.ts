@@ -23,7 +23,7 @@ function runsRoot(store: ProjectStore, projectId: string) {
   return store.path(projectId, '.studio', 'agent', 'runs');
 }
 
-async function saveRun(store: ProjectStore, run: AgentRun) {
+export async function saveRun(store: ProjectStore, run: AgentRun) {
   const root = runsRoot(store, run.projectId);
   await ensureDir(root);
   await writeJson(join(root, `${run.id}.json`), run);
@@ -33,7 +33,7 @@ async function saveRun(store: ProjectStore, run: AgentRun) {
   await writeJson(indexPath, next);
 }
 
-async function failRun(
+export async function failRun(
   store: ProjectStore,
   run: AgentRun,
   message: string,
@@ -62,7 +62,7 @@ export async function readAgentRuns(store: ProjectStore, projectId: string, limi
   return runs;
 }
 
-function emitRun(
+export function emitRun(
   store: ProjectStore,
   run: AgentRun,
   phase: string,
@@ -84,7 +84,7 @@ function emitRun(
   });
 }
 
-function jsonObject(content: string) {
+export function jsonObject(content: string) {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(content)?.[1];
   const value = fenced ?? content;
   const start = value.indexOf('{');

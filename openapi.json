@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenStudio Local API",
-    "version": "2026-12-05.2",
+    "version": "2026-12-05.3",
     "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
     "license": {
       "name": "MIT"
@@ -435,6 +435,19 @@
           "agent"
         ],
         "summary": "Generate a storyboard candidate from the current script.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/agent/native-shot": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Generate a validated Native Shot DSL candidate for one shot.",
         "responses": {
           "200": {
             "description": "Successful response."
