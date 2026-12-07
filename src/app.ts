@@ -73,6 +73,10 @@ import { autoFitTemplate } from './template-auto-fit.js';
 import { applyNativeShot, autoNativeShot } from './native-shot-service.js';
 import { buildPreflight } from './preflight.js';
 import { buildPlatformMatrix } from './platform-matrix.js';
+import {
+  createFamilyPublishPackage,
+  readLatestFamilyPackage,
+} from './platform-package.js';
 import { asrStatus, triggerAsrModelDownload } from './asr.js';
 import {
   createVoiceboxClone,
@@ -1342,6 +1346,23 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.get('/api/v1/projects/:id/platform-matrix', async (request) => {
     const { id } = request.params as { id: string };
     return buildPlatformMatrix(store, id);
+  });
+
+  app.get('/api/v1/projects/:id/platform-matrix/package', async (request) => {
+    const { id } = request.params as { id: string };
+    return { package: await readLatestFamilyPackage(store, id) };
+  });
+
+  app.post('/api/v1/projects/:id/platform-matrix/package', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { platforms?: Platform[] };
+    return createFamilyPublishPackage(store, id, {
+      platforms: Array.isArray(body.platforms)
+        ? body.platforms.filter((platform): platform is Platform =>
+            ['douyin', 'bilibili', 'channels', 'xiaohongshu', 'x', 'youtube'].includes(platform),
+          )
+        : undefined,
+    });
   });
 
   app.get('/api/v1/projects/:id/export/video', async (request, reply) => {

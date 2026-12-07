@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { shotMotionSchema, shotReferenceSchema } from './reference/contract.js';
 import type { ReferenceState } from './reference/contract.js';
 
-export const CONTRACT_VERSION = '2026-12-07.1';
+export const CONTRACT_VERSION = '2026-12-07.2';
 export const FILM_SCHEMA = 'openstudio.film/1';
 export const PROJECT_SCHEMA = 'openstudio.project/1';
 

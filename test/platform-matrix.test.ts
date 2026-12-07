@@ -62,6 +62,14 @@ test('platform matrix links the root project to its aspect variants', async () =
     aspect: '16:9',
     label: '创建 16:9 派生工程',
   });
+  const blockedPackage = await api(
+    app,
+    'POST',
+    `/api/v1/projects/${sourceId}/platform-matrix/package`,
+    { platforms: ['douyin'] },
+  );
+  assert.equal(blockedPackage.status, 409, JSON.stringify(blockedPackage.json));
+  assert.match(blockedPackage.json.error, /platform package is blocked/);
 
   const variant = await api(app, 'POST', `/api/v1/projects/${sourceId}/variants`, {
     baseRevision: created.json.manifest.currentRevision,

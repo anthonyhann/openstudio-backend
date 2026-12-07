@@ -21,6 +21,7 @@ import { templateRankingReportSchema } from './template-ranking.js';
 import { templateAutoFitReportSchema } from './template-auto-fit.js';
 import { nativeShotSchema } from './native-shot.js';
 import { platformMatrixReportSchema } from './platform-matrix.js';
+import { familyPublishPackageSchema } from './platform-package.js';
 
 type JsonObject = Record<string, unknown>;
 
@@ -88,6 +89,7 @@ export function createOpenApiDocument() {
     TemplateAutoFitReport: component(templateAutoFitReportSchema),
     NativeShot: component(nativeShotSchema),
     PlatformMatrixReport: component(platformMatrixReportSchema),
+    FamilyPublishPackage: component(familyPublishPackageSchema),
     ReferenceStructureReport: component(referenceStructureReportSchema),
     ProjectSnapshot: {
       type: 'object',
@@ -208,6 +210,16 @@ export function createOpenApiDocument() {
         get: operation(
           'publish',
           'Resolve each platform to its preferred aspect variant and readiness state.',
+        ),
+      },
+      '/api/v1/projects/{id}/platform-matrix/package': {
+        get: operation(
+          'publish',
+          'Read the latest family publish package across aspect variants.',
+        ),
+        post: operation(
+          'publish',
+          'Build a family publish package with per-platform video, cover and metadata.',
         ),
       },
       '/api/v1/projects/{id}/timeline': {

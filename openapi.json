@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenStudio Local API",
-    "version": "2026-12-07.1",
+    "version": "2026-12-07.2",
     "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
     "license": {
       "name": "MIT"
@@ -195,6 +195,30 @@
           "publish"
         ],
         "summary": "Resolve each platform to its preferred aspect variant and readiness state.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/platform-matrix/package": {
+      "get": {
+        "tags": [
+          "publish"
+        ],
+        "summary": "Read the latest family publish package across aspect variants.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "publish"
+        ],
+        "summary": "Build a family publish package with per-platform video, cover and metadata.",
         "responses": {
           "200": {
             "description": "Successful response."
@@ -4022,6 +4046,179 @@
           "platforms",
           "missingAspects",
           "summary"
+        ],
+        "additionalProperties": false
+      },
+      "FamilyPublishPackage": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.family-publish-package/1"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "rootProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "aspect": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "renderHash": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "coverHash": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "predictionId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "aspect",
+                "revision",
+                "renderHash",
+                "coverHash",
+                "predictionId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "platforms": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "platform": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "projectId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "projectTitle": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "aspect": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "renderHash": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "coverHash": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "predictionId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "video": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cover": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "metadata": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "preset": {
+                  "type": "object",
+                  "properties": {
+                    "aspect": {
+                      "type": "string"
+                    },
+                    "titleLimit": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxSeconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "aspect",
+                    "titleLimit",
+                    "maxSeconds"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "platform",
+                "projectId",
+                "projectTitle",
+                "aspect",
+                "revision",
+                "renderHash",
+                "coverHash",
+                "predictionId",
+                "video",
+                "cover",
+                "metadata",
+                "preset"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "schema",
+          "createdAt",
+          "rootProjectId",
+          "sourceProjectId",
+          "projects",
+          "platforms",
+          "note"
         ],
         "additionalProperties": false
       },

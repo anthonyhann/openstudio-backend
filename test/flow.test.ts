@@ -869,6 +869,42 @@ test('end-to-end talking-head cut: mock voice, render, cover, gates, prediction 
   });
   assert.equal(correctedPackage.status, 200, JSON.stringify(correctedPackage.json));
 
+  const familyPackage = await api(app, 'POST', `/api/v1/projects/${id}/platform-matrix/package`, {
+    platforms: ['douyin', 'channels', 'xiaohongshu'],
+  });
+  assert.equal(familyPackage.status, 200, JSON.stringify(familyPackage.json));
+  assert.equal(familyPackage.json.manifest.schema, 'openstudio.family-publish-package/1');
+  assert.equal(familyPackage.json.manifest.projects.length, 1);
+  assert.equal(
+    familyPackage.json.manifest.platforms.douyin.projectId,
+    id,
+  );
+  assert.ok(
+    await readFile(
+      join(familyPackage.json.path, 'platforms', 'douyin', 'video.mp4'),
+    ),
+  );
+  assert.ok(
+    await readFile(
+      join(familyPackage.json.path, 'platforms', 'douyin', 'cover.png'),
+    ),
+  );
+  const platformMetadata = JSON.parse(
+    await readFile(
+      join(familyPackage.json.path, 'platforms', 'douyin', 'metadata.json'),
+      'utf8',
+    ),
+  ) as { schema: string; project: { id: string }; video: { width: number } };
+  assert.equal(platformMetadata.schema, 'openstudio.platform-release/1');
+  assert.equal(platformMetadata.project.id, id);
+  const latestFamily = await api(
+    app,
+    'GET',
+    `/api/v1/projects/${id}/platform-matrix/package`,
+  );
+  assert.equal(latestFamily.status, 200, JSON.stringify(latestFamily.json));
+  assert.equal(latestFamily.json.package.path, familyPackage.json.path);
+
   const scriptChange = await api(app, 'POST', `/api/v1/projects/${id}/script`, {
     baseRevision: correctedPackage.json.manifest.project.revision,
     script: `${script}\n\n再改一个字。`,
