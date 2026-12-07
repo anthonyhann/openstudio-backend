@@ -83,6 +83,14 @@ import {
   triggerVoiceboxModelDownload,
   voiceboxStatus,
 } from './voicebox.js';
+import {
+  getStoryboardTemplate,
+  getStylePack,
+  listStoryboardTemplates,
+  listStylePacks,
+  recommendStylePacks,
+} from './style-packs/service.js';
+import { inspectCanvasImport } from './custom-film/import.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -233,7 +241,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     product: 'OpenStudio',
     contractVersion: CONTRACT_VERSION,
-    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'native-shot', 'format-variants', 'platform-matrix', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
+    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'style-packs', 'templates', 'template-library', 'template-ranking', 'native-shot', 'format-variants', 'platform-matrix', 'custom-film', 'canvas-import', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
     chrome: process.env.OPENSTUDIO_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     voiceProviders: ['voicebox', 'openfilm providers', 'mock in test'],
   }));
@@ -771,6 +779,68 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.get('/api/v1/templates', async () => listTemplates());
 
+  app.get('/api/v1/style-packs', async (request) => {
+    const query = request.query as {
+      q?: string;
+      family?: string;
+      source?: string;
+      tier?: string;
+      nativeLook?: string;
+      limit?: string;
+    };
+    return listStylePacks({
+      q: query.q,
+      family: query.family,
+      source: query.source,
+      tier: query.tier,
+      nativeLook: query.nativeLook,
+      limit: query.limit ? Number(query.limit) : undefined,
+    });
+  });
+
+  app.get('/api/v1/style-packs/storyboard-templates', async () => listStoryboardTemplates());
+
+  app.get('/api/v1/style-packs/storyboard-templates/:id', async (request) => {
+    const { id } = request.params as { id: string };
+    return getStoryboardTemplate(decodeURIComponent(id));
+  });
+
+  app.post('/api/v1/style-packs/recommend', async (request) => {
+    const body = (request.body ?? {}) as {
+      text?: string;
+      aspect?: '9:16' | '16:9' | '1:1';
+      limit?: number;
+      templateId?: string;
+    };
+    if (body.aspect && !['9:16', '16:9', '1:1'].includes(body.aspect)) {
+      throw Object.assign(new Error('aspect must be 9:16, 16:9 or 1:1'), { statusCode: 400 });
+    }
+    return recommendStylePacks({
+      text: body.text,
+      aspect: body.aspect,
+      limit: body.limit,
+      templateId: body.templateId,
+    });
+  });
+
+  app.get('/api/v1/style-packs/:id', async (request) => {
+    const { id } = request.params as { id: string };
+    return getStylePack(decodeURIComponent(id));
+  });
+
+  app.post(
+    '/api/v1/custom-film/inspect',
+    { bodyLimit: 80 * 1024 * 1024 },
+    async (request) => {
+      const body = (request.body ?? {}) as {
+        files?: Array<{ path?: string; base64?: string }>;
+        entry?: string;
+        root?: string;
+      };
+      return inspectCanvasImport(body);
+    },
+  );
+
   app.get('/api/v1/templates/library', async () => ({ templates: await readTemplateLibrary() }));
 
   app.post('/api/v1/templates/library/import', async (request) => {
@@ -793,12 +863,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.get('/api/v1/projects/:id/templates/recommendations', async (request) => {
     const { id } = request.params as { id: string };
-    const query = request.query as { source?: string };
+    const query = request.query as { source?: string; stylePackId?: string };
     const source =
       query.source === 'plan' || query.source === 'timeline'
         ? query.source
         : 'auto';
-    return recommendTemplates(store, id, { source });
+    return recommendTemplates(store, id, {
+      source,
+      ...(query.stylePackId ? { stylePackId: query.stylePackId } : {}),
+    });
   });
 
   app.post('/api/v1/projects/:id/templates/auto-fit', async (request) => {
@@ -819,6 +892,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       baseRevision?: string;
       actor?: string;
       kind?: 'human' | 'agent';
+      stylePackId?: string;
     };
     if (!body.baseRevision) {
       throw Object.assign(new Error('baseRevision required'), { statusCode: 400 });
@@ -827,6 +901,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       baseRevision: body.baseRevision,
       shotId,
       actor: body.kind === 'agent' ? agent(body.actor) : human(body.actor),
+      stylePackId: body.stylePackId,
     });
   });
 
@@ -938,6 +1013,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       baseRevision?: string;
       instructions?: string;
       mode?: 'treatment' | 'resegment';
+      stylePackId?: string;
+      storyboardTemplateId?: string;
     };
     if (!body.baseRevision) throw Object.assign(new Error('baseRevision required'), { statusCode: 400 });
     if (body.mode !== undefined && body.mode !== 'treatment' && body.mode !== 'resegment') {
@@ -950,6 +1027,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
           baseRevision: body.baseRevision!,
           instructions: body.instructions,
           mode: body.mode,
+          stylePackId: body.stylePackId,
+          storyboardTemplateId: body.storyboardTemplateId,
         }),
       { retry: taskRetry(request, body) },
     );
@@ -961,6 +1040,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       baseRevision?: string;
       shotId?: string;
       instructions?: string;
+      stylePackId?: string;
     };
     if (!body.baseRevision || !body.shotId) {
       throw Object.assign(new Error('baseRevision and shotId required'), { statusCode: 400 });
@@ -972,6 +1052,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
           baseRevision: body.baseRevision!,
           shotId: body.shotId!,
           instructions: body.instructions,
+          stylePackId: body.stylePackId,
         }),
       { retry: taskRetry(request, body) },
     );
@@ -1401,10 +1482,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   let last = performance.now();
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const film = () => window.film;
-  const duration = () => Math.max(0, Number(film()?.duration) || 0);
+  const duration = () => Math.max(0, Number(film()?.duration || window.DEMO?.duration || window.END) || 0);
   const draw = (value) => {
     currentTime = clamp(Number(value) || 0, 0, Math.max(0, duration() - .0001));
     if (film() && typeof film().frame === 'function') film().frame(currentTime);
+    else if (typeof window.renderAt === 'function') window.renderAt(currentTime);
+    else if (typeof window.seek === 'function') window.seek(currentTime);
   };
   const send = () => {
     parent.postMessage({

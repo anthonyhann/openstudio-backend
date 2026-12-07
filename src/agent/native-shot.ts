@@ -15,6 +15,11 @@ import {
   jsonObject,
   saveRun,
 } from './storyboard.js';
+import {
+  compactStylePackForAgent,
+  getStylePack,
+  stylePackForTimeline,
+} from '../style-packs/service.js';
 
 function systemPrompt() {
   return `你是 OpenStudio 的原生代码镜头设计师。只返回一个 JSON 对象，不要 Markdown，不要解释。
@@ -50,6 +55,7 @@ function systemPrompt() {
 - 口播稿 caption 不得改写；title/body 只用于屏幕排版。
 - 不执行任意 JavaScript；所有图层由服务端安全渲染。
 - 画面必须适合中文 9:16，优先使用现有 look 的配色和模板推荐风格。
+- 如果输入包含 stylePack，把它作为视觉语法约束：优先使用其 preferredLook、accent、palette、motionGrammar 和 avoid；不得为了风格引入原文没有的事实。
 - 不确定时减少图层，不要堆装饰。失败会触发一次修复重试。`;
 }
 
@@ -74,6 +80,7 @@ function userPrompt(input: {
   ranking: TemplateRankingReport;
   structure: Awaited<ReturnType<ProjectStore['readReference']>>['structure'];
   instructions: string;
+  stylePack: ReturnType<typeof compactStylePackForAgent> | null;
 }) {
   return JSON.stringify(
     {
@@ -107,6 +114,7 @@ function userPrompt(input: {
             shot: input.structure.shots.find((shot) => shot.targetShotId === input.shot.id) ?? null,
           }
         : null,
+      stylePack: input.stylePack,
       fullScript: input.script,
       note: '只返回 native-shot JSON；不要返回分镜列表或解释。',
     },
@@ -141,7 +149,12 @@ function semanticErrors(spec: NativeShotSpec, shot: Shot, script: string) {
 export async function generateAgentNativeShot(
   store: ProjectStore,
   projectId: string,
-  input: { baseRevision: string; shotId: string; instructions?: string },
+  input: {
+    baseRevision: string;
+    shotId: string;
+    instructions?: string;
+    stylePackId?: string;
+  },
 ) {
   const manifest = await store.readManifest(projectId);
   if (manifest.currentRevision !== input.baseRevision) {
@@ -150,14 +163,21 @@ export async function generateAgentNativeShot(
       currentRevision: manifest.currentRevision,
     });
   }
+  const stylePack = input.stylePackId?.trim()
+    ? await getStylePack(input.stylePackId.trim())
+    : null;
   const [script, timeline, brand, reference, ranking, config] = await Promise.all([
     store.readScript(projectId),
     store.readTimeline(projectId),
     store.readBrand(projectId),
     store.readReference(projectId),
-    recommendTemplates(store, projectId, { source: 'auto' }),
+    recommendTemplates(store, projectId, {
+      source: 'auto',
+      ...(stylePack ? { stylePackId: stylePack.id } : {}),
+    }),
     readAgentConfig(),
   ]);
+  const timelineStylePack = stylePack ? await stylePackForTimeline(stylePack.id) : undefined;
   if (!config.configured) {
     throw Object.assign(new Error('Agent model is not configured. Set base URL and model first.'), {
       statusCode: 409,
@@ -190,6 +210,7 @@ export async function generateAgentNativeShot(
       scriptHash: sha256(script),
       titleHash: sha256(manifest.title),
       shotIds: [shot.id],
+      ...(stylePack ? { stylePackId: stylePack.id } : {}),
     },
     attempts: 0,
     phase: 'queued',
@@ -199,7 +220,13 @@ export async function generateAgentNativeShot(
   const runRoot = join(store.path(projectId, '.studio', 'agent', 'runs'), run.id);
   await ensureDir(runRoot);
   await saveRun(store, run);
-  emitRun(store, run, 'context', `整理 ${shot.id} 的模板、容量和结构上下文`, 8);
+  emitRun(
+    store,
+    run,
+    'context',
+    `整理 ${shot.id} 的模板、容量${stylePack ? `、风格包（${stylePack.name}）` : ''}和结构上下文`,
+    8,
+  );
 
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt() },
@@ -213,6 +240,7 @@ export async function generateAgentNativeShot(
         ranking,
         structure: reference.structure,
         instructions: input.instructions?.trim().slice(0, 2000) ?? '',
+        stylePack: stylePack ? compactStylePackForAgent(stylePack) : null,
       }),
     },
   ];
@@ -282,6 +310,7 @@ export async function generateAgentNativeShot(
       shotId: shot.id,
       spec,
       actor: { kind: 'agent', id: 'agent' },
+      ...(timelineStylePack ? { stylePack: timelineStylePack } : {}),
     });
     run.status = 'ready';
     run.phase = 'ready';

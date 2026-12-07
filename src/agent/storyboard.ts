@@ -16,6 +16,14 @@ import {
   type AgentRun,
   type AgentStoryboardOutput,
 } from './contract.js';
+import {
+  compactStylePackForAgent,
+  getStoryboardTemplate,
+  getStylePack,
+  recommendStylePacks,
+  stylePackForTimeline,
+} from '../style-packs/service.js';
+import type { StoryboardTemplate } from '../style-packs/contract.js';
 
 const RUN_LIMIT = 20;
 
@@ -119,6 +127,8 @@ ${structureRules}
 - motion.preset 只能是 hold / drift / slide-left / slide-right / rise / push / reveal / pulse / mixed；不确定时省略 motion，服务端会保留现值。
 - 如果内容更适合一个小标题、一个解释或一个清单，选择对应 layout，不要所有镜头都用 statement。
 - 输入会包含模板检索排序和逐镜容量。优先使用排名靠前的 eligible 模板风格；如果采用其他 look，必须遵守该 look 的标题/正文/字幕容量。
+- 如果输入包含 stylePack，把它当作导演意图和视觉语法约束：优先采用其 preferredLook 和 accent 色板，遵守 motionGrammar、cameraGrammar 和 avoid；但不得为了风格改写口播稿或引入脚本没有的事实。
+- 如果输入包含 storyboardTemplate，把它当作叙事结构约束：把 beats 映射到镜头职责并遵守 rules；treatment 模式必须保持原 shot id 和数量，可合并相邻 beat，resegment 模式才可按 beat 边界拆镜。它是结构母版，不是可复制的文案，不得搬用任何参考片字幕或案例。
 - 屏幕文案超容量时只能改写 title/body，绝不能改写、删减或重排口播稿。容量不合格会触发一次修复重试。
 - 输出会进入候选工作区，人工接受前不会覆盖正片。
 
@@ -161,6 +171,8 @@ function userPrompt(input: {
   templates: Awaited<ReturnType<typeof listTemplates>>['templates'];
   ranking: TemplateRankingReport;
   referenceStructure: Awaited<ReturnType<ProjectStore['readReference']>>['structure'];
+  stylePack: ReturnType<typeof compactStylePackForAgent> | null;
+  storyboardTemplate: StoryboardTemplate | null;
 }) {
   const compactTemplate = (item: TemplateRankingReport['eligible'][number]) => ({
     templateId: item.templateId,
@@ -227,6 +239,19 @@ function userPrompt(input: {
               copyScore: shot.structure.copyScore,
               issues: shot.issues,
             })),
+          }
+        : null,
+      stylePack: input.stylePack,
+      storyboardTemplate: input.storyboardTemplate
+        ? {
+            id: input.storyboardTemplate.id,
+            name: input.storyboardTemplate.name,
+            summary: input.storyboardTemplate.summary,
+            duration: input.storyboardTemplate.duration,
+            bestFor: input.storyboardTemplate.bestFor,
+            beats: input.storyboardTemplate.beats,
+            rules: input.storyboardTemplate.rules,
+            bestStyleIds: input.storyboardTemplate.bestStyleIds,
           }
         : null,
       currentShots: input.timeline.shots.map((shot) => ({
@@ -329,6 +354,7 @@ function buildTimeline(
   output: AgentStoryboardOutput,
   lockedShots: Set<string>,
   mode: StoryboardMode,
+  stylePack: Awaited<ReturnType<typeof stylePackForTimeline>> | null,
 ) {
   if (mode === 'resegment') {
     let cursor = 0;
@@ -351,7 +377,7 @@ function buildTimeline(
         title: proposed.title,
         body: proposed.body,
         caption: proposed.narration!.trim(),
-        accent: proposed.accent ?? accents[proposed.look],
+        accent: proposed.accent ?? stylePack?.accent ?? accents[proposed.look],
         layout: proposed.layout,
         look: proposed.look,
         ...(proposed.motion ? { motion: proposed.motion } : {}),
@@ -364,6 +390,7 @@ function buildTimeline(
       duration: clockSeconds(cursor),
       shots,
       overrides: {},
+      ...(stylePack ? { stylePack } : {}),
     });
   }
   const byId = new Map(output.shots.map((shot) => [shot.id, shot]));
@@ -388,7 +415,7 @@ function buildTimeline(
       kicker: proposed.kicker ?? current.kicker,
       title: proposed.title,
       body: proposed.body,
-      accent: proposed.accent ?? current.accent,
+      accent: proposed.accent ?? stylePack?.accent ?? current.accent,
       layout: proposed.layout,
       look: proposed.look,
       ...(proposed.motion ? { motion: proposed.motion } : {}),
@@ -399,13 +426,20 @@ function buildTimeline(
     schema: FILM_SCHEMA,
     duration: clockSeconds(cursor),
     shots,
+    ...(stylePack ? { stylePack } : {}),
   });
 }
 
 export async function generateAgentStoryboard(
   store: ProjectStore,
   projectId: string,
-  input: { baseRevision: string; instructions?: string; mode?: StoryboardMode },
+  input: {
+    baseRevision: string;
+    instructions?: string;
+    mode?: StoryboardMode;
+    stylePackId?: string;
+    storyboardTemplateId?: string;
+  },
 ) {
   const mode: StoryboardMode = input.mode === 'resegment' ? 'resegment' : 'treatment';
   const manifest = await store.readManifest(projectId);
@@ -415,6 +449,9 @@ export async function generateAgentStoryboard(
       currentRevision: manifest.currentRevision,
     });
   }
+  const stylePack = input.stylePackId?.trim()
+    ? await getStylePack(input.stylePackId.trim())
+    : null;
   const [script, timeline, brand, templates, config, reference, ranking] = await Promise.all([
     store.readScript(projectId),
     store.readTimeline(projectId),
@@ -422,8 +459,21 @@ export async function generateAgentStoryboard(
     listTemplates(),
     readAgentConfig(),
     store.readReference(projectId),
-    recommendTemplates(store, projectId, { source: 'auto' }),
+    recommendTemplates(store, projectId, {
+      source: 'auto',
+      ...(stylePack ? { stylePackId: stylePack.id } : {}),
+    }),
   ]);
+  const timelineStylePack = stylePack ? await stylePackForTimeline(stylePack.id) : null;
+  const storyboardTemplate = input.storyboardTemplateId?.trim()
+    ? await getStoryboardTemplate(input.storyboardTemplateId.trim())
+    : (
+        await recommendStylePacks({
+          text: script,
+          aspect: manifest.format.aspect,
+          limit: 1,
+        })
+      ).storyboardTemplate;
   if (!config.configured) {
     throw Object.assign(new Error('Agent model is not configured. Set base URL and model first.'), {
       statusCode: 409,
@@ -456,6 +506,8 @@ export async function generateAgentStoryboard(
       scriptHash: sha256(script),
       titleHash: sha256(manifest.title),
       shotIds: timeline.shots.map((shot) => shot.id),
+      ...(stylePack ? { stylePackId: stylePack.id } : {}),
+      ...(storyboardTemplate ? { storyboardTemplateId: storyboardTemplate.id } : {}),
     },
     attempts: 0,
     phase: 'queued',
@@ -469,7 +521,7 @@ export async function generateAgentStoryboard(
     store,
     run,
     'context',
-    `整理脚本、品牌、模板排序（${ranking.eligible[0]?.name ?? '无可用模板'}）和容量上下文`,
+    `整理脚本、品牌、模板排序（${ranking.eligible[0]?.name ?? '无可用模板'}）${stylePack ? `、风格包（${stylePack.name}）` : ''}${storyboardTemplate ? `、母版（${storyboardTemplate.name}）` : ''}和容量上下文`,
     8,
   );
 
@@ -488,6 +540,8 @@ export async function generateAgentStoryboard(
         templates: templates.templates,
         ranking,
         referenceStructure: reference.structure,
+        stylePack: stylePack ? compactStylePackForAgent(stylePack) : null,
+        storyboardTemplate,
       }),
     },
   ];
@@ -555,7 +609,7 @@ export async function generateAgentStoryboard(
   emitRun(store, run, 'candidate', '创建隔离候选镜位', 82);
   let candidateId = '';
   try {
-    const nextTimeline = buildTimeline(timeline, parsed, lockedShots, mode);
+    const nextTimeline = buildTimeline(timeline, parsed, lockedShots, mode, timelineStylePack);
     const candidate = await store.createCandidate(projectId, {
       baseRevision: input.baseRevision,
       script,

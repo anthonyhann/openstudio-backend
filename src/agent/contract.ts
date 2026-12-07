@@ -42,6 +42,8 @@ export const agentRunSchema = z.object({
     scriptHash: z.string().min(1),
     titleHash: z.string().min(1),
     shotIds: z.array(z.string()),
+    stylePackId: z.string().optional(),
+    storyboardTemplateId: z.string().optional(),
   }),
   attempts: z.number().int().nonnegative().default(0),
   phase: z.string().default('queued'),

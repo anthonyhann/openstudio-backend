@@ -175,6 +175,52 @@ test('agent storyboard creates an isolated candidate without changing script', a
   }
 });
 
+test('agent storyboard receives a style pack and persists it on acceptance', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '风格包分镜',
+    script: '第一段提出熵的反差。\n\n第二段用一个数轴解释。\n\n第三段回到手机屏幕。',
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const id = created.json.manifest.id;
+  const output = agentOutput(created.json.timeline, ' · 深色数学');
+  for (const shot of output.shots) delete (shot as { accent?: string }).accent;
+  const provider = await mockProvider([() => output]);
+  try {
+    setProvider(provider.baseUrl);
+    const result = await api(app, 'POST', `/api/v1/projects/${id}/agent/storyboard`, {
+      baseRevision: created.json.manifest.currentRevision,
+      stylePackId: 'vk:darkmath',
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.json));
+    assert.equal(result.json.run.input.stylePackId, 'vk:darkmath');
+    assert.equal(result.json.run.input.storyboardTemplateId, 'vk:A');
+    const context = (
+      provider.requests[0]!.messages as Array<{ role: string; content: string }>
+    ).find((message) => message.role === 'user')?.content ?? '';
+    assert.match(context, /stylePack/);
+    assert.match(context, /vk:darkmath/);
+    assert.match(context, /preferredLook/);
+    assert.match(context, /motionGrammar/);
+    assert.match(context, /storyboardTemplate/);
+    assert.match(context, /猜谜概念片/);
+    const accepted = await api(
+      app,
+      'POST',
+      `/api/v1/projects/${id}/candidates/${result.json.candidate.id}/accept`,
+    );
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    assert.equal(accepted.json.timeline.stylePack.id, 'vk:darkmath');
+    assert.equal(accepted.json.timeline.stylePack.nativeLook, 'signal');
+    assert.equal(accepted.json.timeline.stylePack.license, 'MIT');
+    assert.equal(accepted.json.timeline.shots[0].accent, accepted.json.timeline.stylePack.accent);
+  } finally {
+    clearProvider();
+    await provider.close();
+    await app.close();
+  }
+});
+
 test('agent storyboard repairs one invalid schema response', async () => {
   const { app } = await setup();
   const created = await api(app, 'POST', '/api/v1/projects', {
@@ -295,6 +341,47 @@ test('agent native shot returns a validated DSL candidate', async () => {
     const runs = await api(app, 'GET', `/api/v1/projects/${id}/agent/runs`);
     assert.equal(runs.json.runs[0].intent, 'native-shot');
     assert.equal(runs.json.runs[0].shotId, shot.id);
+  } finally {
+    clearProvider();
+    await provider.close();
+    await app.close();
+  }
+});
+
+test('agent native shot receives a style pack and binds it to the candidate', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: 'Agent 风格原生镜头',
+    script: '第一镜用深色数学风解释。\n\n第二镜保持不变。',
+  });
+  const id = created.json.manifest.id;
+  const shot = created.json.timeline.shots[0];
+  const spec = autoNativeShotForShot(shot);
+  spec.summary = '深色数学风原生图层';
+  const provider = await mockProvider([() => spec]);
+  try {
+    setProvider(provider.baseUrl);
+    const result = await api(app, 'POST', `/api/v1/projects/${id}/agent/native-shot`, {
+      baseRevision: created.json.manifest.currentRevision,
+      shotId: shot.id,
+      stylePackId: 'vk:darkmath',
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.json));
+    assert.equal(result.json.run.input.stylePackId, 'vk:darkmath');
+    const context = (
+      provider.requests[0]!.messages as Array<{ role: string; content: string }>
+    ).find((message) => message.role === 'user')?.content ?? '';
+    assert.match(context, /stylePack/);
+    assert.match(context, /深色数学/);
+    assert.match(context, /motionGrammar/);
+    const accepted = await api(
+      app,
+      'POST',
+      `/api/v1/projects/${id}/candidates/${result.json.candidate.id}/accept`,
+    );
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    assert.equal(accepted.json.timeline.stylePack.id, 'vk:darkmath');
+    assert.equal(accepted.json.timeline.stylePack.license, 'MIT');
   } finally {
     clearProvider();
     await provider.close();

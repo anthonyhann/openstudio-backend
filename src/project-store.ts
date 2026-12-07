@@ -506,7 +506,15 @@ This equal-weight formula is a temporary cold-start prior. After five published 
       custom: {
         adapter: 'html',
         entry: 'film.html',
-        driver: input.driver?.trim() || 'custom-html',
+        driver:
+          input.driver?.trim() ||
+          (/window\.renderAt\b/.test(input.html)
+            ? 'canvas-renderAt'
+            : /window\.seek\b/.test(input.html)
+              ? 'canvas-seek'
+              : /window\.film\b/.test(input.html)
+                ? 'film-frame'
+                : 'custom-html'),
         htmlHash: sha256(input.html),
         assetHashes,
       },

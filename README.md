@@ -4,9 +4,9 @@
 
 **Local-first engine for human + Agent video production — projects, voice, deterministic rendering, covers, G0–G8 gates and publish packages.**
 
-[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--07.2-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/anthonyhann/openstudio-backend) [![verify](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml/badge.svg)](https://github.com/anthonyhann/openstudio-backend/actions/workflows/verify.yml) [![API contract](https://img.shields.io/badge/API-2026--12--07.4-blue)](src/contract.ts) [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Quickstart](#-quickstart) · [Desktop app](https://github.com/anthonyhann/openstudio-frontend) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
+[Quickstart](#-quickstart) · [Desktop app](https://github.com/anthonyhann/openstudio-frontend) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
 </div>
 
@@ -14,7 +14,7 @@ OpenStudio is a local-first production engine for human + Agent video editing. T
 
 > **Status:** beta, macOS Apple Silicon first. Human signoff and manual publishing are deliberate boundaries, not missing automation.
 
-The API contract is `2026-12-07.2`. The project directory is the source of truth; SQLite is not required.
+The API contract is `2026-12-07.4`. The project directory is the source of truth; SQLite is not required.
 
 The runtime contract is also published as [OpenAPI 3.1](openapi.json) at `GET /api/v1/openapi.json`. After changing a core Zod schema, run `npm run contract:export`; `npm test` fails when the checked-in snapshot drifts.
 
@@ -46,7 +46,7 @@ Then start the [desktop app](https://github.com/anthonyhann/openstudio-frontend)
 
 **For AI agents:** paste this into your coding agent:
 
-> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-07.2` before making changes. Never commit provider keys, local projects, voice samples or signing material.
+> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-07.4` before making changes. Never commit provider keys, local projects, voice samples or signing material.
 
 ## Project layout
 
@@ -80,6 +80,7 @@ project/
 - Built-in Agent storyboard pass through any OpenAI-compatible Chat Completions endpoint: strict JSON validation, one repair attempt, preserved script/shot IDs/locked shots, ranked-template/capacity/reference-structure context, capacity rejection before candidate creation, run evidence and an isolated `agent` candidate that only a human can accept.
 - TemplateDriver pipeline `inspect → plan → prepare → preview → render`: Native Look templates and a read-only OpenMotion Motion.md adapter both produce isolated `template` candidates; render remains gated behind human acceptance.
 - Template retrieval: `GET /api/v1/projects/:id/templates/recommendations` hard-filters by aspect, readiness, shot duration, title/body/caption capacity and list limits, then ranks eligible templates by semantic cues, visual match, capacity headroom, structure and project history. Blocked templates keep per-shot reasons instead of being silently omitted.
+- Style packs: 61 audited, MIT-derived style packs (44 vibe-knowledge styles, 15 MG motion styles, 2 Canvas knowledge-film worlds) plus six knowledge-storyboard mother templates. `GET /api/v1/style-packs`, `POST /api/v1/style-packs/recommend` and `GET /api/v1/style-packs/storyboard-templates` expose searchable metadata, palette, motion grammar, camera grammar, avoid rules and license boundaries. Agent storyboard and Agent native-shot requests may pass `stylePackId`; the selected pack biases template ranking toward its native look, is injected into the model context, applies to the deterministic native fallback palette/motion, and is bound into the accepted timeline.
 - Shot capacity is enforced in `prepare` and G3. Oversized copy or impossible timing returns `TEMPLATE_CAPACITY_BLOCKED`; the renderer never truncates copy to make a template fit.
 - Automatic fitting: `POST /api/v1/projects/:id/templates/auto-fit` selects the best eligible or capacity-repairable template, splits overflowing shots at punctuation/capacity boundaries, preserves the narration character-for-character, allocates the original shot duration across children and creates an isolated `template` candidate. If minimum shot duration, a 20-shot ceiling or duration preservation cannot be satisfied, the report is returned as `blocked` with concrete reasons.
 - Native code fallback: `openstudio.native-shot/1` is a bounded declarative layer DSL (text, shape, line, badge, deterministic enter animations) rendered directly into `film.html`. No arbitrary JavaScript is executed. `POST /api/v1/projects/:id/shots/:shotId/native-shot/auto` generates a deterministic fallback shot; the manual endpoint accepts a validated spec. Both always create an isolated candidate, and G3 validates the DSL.
@@ -91,8 +92,8 @@ project/
 - Platform release matrix: `GET /api/v1/projects/:id/platform-matrix` follows explicit project lineage, maps Douyin/Channels/Xiaohongshu to 9:16, Bilibili/YouTube to preferred 16:9, and X to preferred 16:9. Each platform resolves to a concrete project + aspect or a `needs-project` action, then reports render/cover/signoff/prediction/gate readiness.
 - Family publish package: `POST /api/v1/projects/:id/platform-matrix/package` validates each selected platform's resolved project, then writes `platforms/<platform>/video.mp4`, `cover.png`, `metadata.json`, a family manifest and README. Each platform keeps its own revision, render hash, cover hash, signoff and blind prediction. `GET` returns the latest family package.
 - MotionGit `.motion` packages are discoverable as opaque user-provided assets. This build does not execute their protected internals.
-- Playwright/Chrome frame capture plus FFmpeg H.264/AAC rendering.
-- 16:9 / 9:16 / 1:1 project formats; custom `film.html` entries expose the same `window.film.frame(t)` contract.
+- Playwright/Chrome frame capture plus FFmpeg H.264/AAC rendering. Custom films are served from an ephemeral read-only `127.0.0.1` server rooted at the project directory, so relative scripts, `fetch()` JSON, images and fonts work without `--allow-file-access-from-files`.
+- 16:9 / 9:16 / 1:1 project formats; custom `film.html` entries support `window.film.frame(t)`, `window.renderAt(t)` and `window.seek(t)`, so imported MG/canvas engines render through the same deterministic frame loop.
 - Multi-track sound: narration, music and SFX are mixed in FFmpeg with music fades and per-cue SFX delays.
 - `noir-longform` custom film driver for E01-family dark/orange 16:9 explainers; it is data-driven from `ShotSpec.visual`.
 - Render checks: dimensions, rate, audio, encoded frame count, duration, full decode and black intervals ≥2s.
@@ -216,6 +217,53 @@ Endpoints:
 - `DELETE /api/v1/templates/library/:id`
 
 Candidates carry `origin:"template"` and a `templateBinding` with template ID, adapter, plan hash and source hash. Preview uses the normal candidate film; rendering remains `after-acceptance`.
+
+## Style packs
+
+The style-pack registry distills method—not media—from three audited MIT repositories:
+
+- `vibe-knowledge` (`andyhuo520`): 44 STYLE.md entries across 8 families, 6 storyboard mother templates.
+- `vibe-knowledge-film` (`HeyChengC`): Canvas engine contract, visual grammar and the C/B worlds.
+- `mg-styles-15` (`Vincentwei1021`): 15 motion-design styles, signature features, key techniques and the independent jury rubric.
+
+Included: metadata, palette, typography notes, motion/camera grammar, best-fit subjects, avoid rules, quality checks and source attribution. Excluded: sample videos, stills, BGM, default voice references, fonts, reference-film subtitles/frames and `examples/info_C` / `examples/stim_B`.
+
+Endpoints:
+
+- `GET /api/v1/style-packs?q=&family=&source=&tier=&nativeLook=&limit=`
+- `GET /api/v1/style-packs/:id`
+- `POST /api/v1/style-packs/recommend` with `{ text, aspect, limit, templateId? }`
+- `GET /api/v1/style-packs/storyboard-templates`
+- `GET /api/v1/style-packs/storyboard-templates/:id`
+
+Regenerate the checked-in catalog after changing the distillation rules:
+
+```sh
+OPENSTUDIO_STYLE_SOURCES=/path/to/parent npm run style-packs:import
+```
+
+The parent directory must contain the three source repositories. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full license boundary.
+
+### Importing an external Canvas film
+
+A user-provided page can enter the same deterministic pipeline if it exposes one of:
+
+- `window.film = { frame(t), duration, width, height, ready }`
+- `window.renderAt(t)` plus `window.DEMO = { width, height, fps, duration }`
+- `window.seek(t)` plus `window.END`, `window.FPS`
+
+Set `window.__ready = true` (or `window.READY = true`) after fonts and assets settle. Send the HTML, a matching timeline and any local asset files to `POST /api/v1/projects/:id/custom-film`; OpenStudio detects `canvas-renderAt` or `canvas-seek` as the driver. Absolute `/assets/...` and `/demos/...` URLs from upstream repositories must be rewritten to project-relative paths or inlined first. Imported pages always remain explicit user assets, pass through G4 stills and G5 render checks, and never grant Agent signoff or publish rights.
+
+`POST /api/v1/custom-film/inspect` powers the desktop import workbench. It accepts a selected folder as `{ root, entry?, files: [{ path, base64 }] }`, then:
+
+- finds `index.html` / `film.html` / the first HTML entry;
+- detects `window.film.frame`, `window.renderAt` or `window.seek`;
+- reads `window.DEMO`, `window.END`, `window.FPS` and `film.dur` for width/height/fps/duration;
+- inlines local scripts, styles and `.json` fetches under 2 MB each;
+- rewrites `/demos/<root>/`, `/assets/`, `/node_modules/` and quoted absolute paths;
+- returns a self-contained `html`, normalized file list, inlined paths and explicit warnings.
+
+The workbench then installs that report through the normal `custom-film` endpoint. Missing fonts or oversized dependencies are warnings, never silent success; the project still has to pass G4 stills, G5 render and G6 content gates.
 
 ## Run
 

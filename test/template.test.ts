@@ -291,6 +291,30 @@ test('template recommendations rank eligible candidates and explain blocked ones
   await app.close();
 });
 
+test('a selected style pack biases template ranking toward its native look', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '风格包模板排序',
+    script: '第一段讲一个历史故事。\n\n第二段给出一段原文。\n\n第三段回到今天的观众。',
+  });
+  const id = created.json.manifest.id;
+  const base = await api(app, 'GET', `/api/v1/projects/${id}/templates/recommendations`);
+  assert.equal(base.status, 200, JSON.stringify(base.json));
+  const basePaper = base.json.eligible.find((item: any) => item.templateId === 'native:paper');
+  assert.ok(basePaper);
+
+  const styled = await api(
+    app,
+    'GET',
+    `/api/v1/projects/${id}/templates/recommendations?stylePackId=${encodeURIComponent('vk:paper')}`,
+  );
+  assert.equal(styled.status, 200, JSON.stringify(styled.json));
+  assert.equal(styled.json.eligible[0].look, 'paper');
+  assert.match(styled.json.eligible[0].reasons.join(' '), /水墨纸本/);
+  assert.ok(styled.json.eligible[0].score > basePaper.score);
+  await app.close();
+});
+
 test('shot capacity is a hard filter for prepare and G3', async () => {
   const { app } = await setup();
   const created = await api(app, 'POST', '/api/v1/projects', {

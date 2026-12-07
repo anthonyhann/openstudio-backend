@@ -79,6 +79,42 @@ test('auto native shot creates a deterministic candidate and G3 evidence', async
   await app.close();
 });
 
+test('auto native shot applies the selected style pack palette and binds it to the candidate', async () => {
+  const { app } = await setup();
+  const created = await api(app, 'POST', '/api/v1/projects', {
+    title: '风格包原生镜头',
+    script: '第一镜用深色数学风解释。\n\n第二镜继续保留。',
+  });
+  const id = created.json.manifest.id;
+  const shotId = created.json.timeline.shots[0].id;
+  const auto = await api(
+    app,
+    'POST',
+    `/api/v1/projects/${id}/shots/${shotId}/native-shot/auto`,
+    {
+      baseRevision: created.json.manifest.currentRevision,
+      stylePackId: 'vk:darkmath',
+    },
+  );
+  assert.equal(auto.status, 200, JSON.stringify(auto.json));
+  assert.match(auto.json.spec.summary, /深色数学/);
+  assert.equal(auto.json.spec.background.colors[0], '#0f1014');
+  assert.ok(
+    auto.json.spec.layers.some(
+      (layer: any) => layer.fill === '#fc6255' || layer.color === '#fc6255',
+    ),
+  );
+  const accepted = await api(
+    app,
+    'POST',
+    `/api/v1/projects/${id}/candidates/${auto.json.candidate.id}/accept`,
+  );
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  assert.equal(accepted.json.timeline.stylePack.id, 'vk:darkmath');
+  assert.equal(accepted.json.timeline.stylePack.nativeLook, 'signal');
+  await app.close();
+});
+
 test('native shot rejects invalid specs and locked shots', async () => {
   const { app } = await setup();
   const created = await api(app, 'POST', '/api/v1/projects', {

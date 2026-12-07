@@ -1,6 +1,7 @@
-import { existsSync, promises as fs } from 'node:fs';
+import { createReadStream, existsSync, promises as fs } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import type { RenderResult, Timeline } from './contract.js';
@@ -20,6 +21,93 @@ export type CoverChecks = {
   placeholder: boolean;
   passed: boolean;
 };
+
+const PROJECT_MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
+  '.hdr': 'application/octet-stream',
+  '.exr': 'application/octet-stream',
+  '.ktx2': 'application/octet-stream',
+  '.wasm': 'application/wasm',
+};
+
+async function startProjectServer(root: string) {
+  const server = createServer(async (request, response) => {
+    try {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      let pathname: string;
+      try {
+        pathname = decodeURIComponent(url.pathname);
+      } catch {
+        response.writeHead(400);
+        response.end('bad request');
+        return;
+      }
+      if (pathname === '/') pathname = '/film.html';
+      const target = resolve(root, `.${pathname}`);
+      if (!inside(root, target)) {
+        response.writeHead(403);
+        response.end('forbidden');
+        return;
+      }
+      const stat = await fs.stat(target).catch(() => null);
+      if (!stat?.isFile()) {
+        response.writeHead(404);
+        response.end('not found');
+        return;
+      }
+      response.writeHead(200, {
+        'content-type': PROJECT_MIME[extname(target).toLowerCase()] ?? 'application/octet-stream',
+        'content-length': String(stat.size),
+        'cache-control': 'no-store',
+        'access-control-allow-origin': '*',
+      });
+      createReadStream(target).pipe(response);
+    } catch (error) {
+      response.writeHead(500);
+      response.end(error instanceof Error ? error.message : String(error));
+    }
+  });
+  await new Promise<void>((resolvePromise, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolvePromise());
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    await new Promise<void>((resolvePromise) => server.close(() => resolvePromise()));
+    throw new Error('failed to bind the local project server');
+  }
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolvePromise) => {
+        server.close(() => resolvePromise());
+        server.closeAllConnections();
+      }),
+  };
+}
 
 function chromePath() {
   let bundled = '';
@@ -49,34 +137,105 @@ export async function launchBrowser(): Promise<Browser> {
   return chromium.launch({
     executablePath,
     headless: true,
-    args: ['--allow-file-access-from-files', '--hide-scrollbars', '--disable-skia-graphite'],
+    args: ['--hide-scrollbars', '--disable-skia-graphite'],
   });
 }
 
-async function openFilm(browser: Browser, file: string, width: number, height: number) {
+async function openFilm(browser: Browser, url: string, width: number, height: number) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   await page.addInitScript(() => {
     (window as unknown as { __OPENSTUDIO_RENDER__: boolean }).__OPENSTUDIO_RENDER__ = true;
   });
-  await page.goto(pathToFileURL(file).href, { waitUntil: 'load', timeout: 60_000 });
-  await page.waitForFunction(() => Boolean((window as unknown as { film?: { frame?: unknown } }).film?.frame), null, {
-    timeout: 15_000,
+  await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
+  await page.waitForFunction(
+    () => {
+      const runtime = window as unknown as {
+        film?: { frame?: unknown };
+        renderAt?: unknown;
+        seek?: unknown;
+        READY?: unknown;
+        __ready?: unknown;
+      };
+      if (runtime.film?.frame) return true;
+      if (runtime.READY === true || runtime.__ready === true) return true;
+      return (
+        (typeof runtime.renderAt === 'function' || typeof runtime.seek === 'function') &&
+        document.readyState === 'complete'
+      );
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  const runtime = await page.evaluate(() => {
+    const value = window as unknown as {
+      film?: {
+        frame?: unknown;
+        width?: number;
+        height?: number;
+        duration?: number;
+        fps?: number;
+      };
+      renderAt?: unknown;
+      seek?: unknown;
+      DEMO?: { width?: number; height?: number; duration?: number; fps?: number };
+      END?: number;
+      FPS?: number;
+    };
+    if (value.film && typeof value.film.frame === 'function') {
+      return {
+        kind: 'film' as const,
+        width: value.film.width,
+        height: value.film.height,
+        duration: value.film.duration,
+        fps: value.film.fps,
+      };
+    }
+    if (typeof value.renderAt === 'function') {
+      return {
+        kind: 'renderAt' as const,
+        width: value.DEMO?.width,
+        height: value.DEMO?.height,
+        duration: value.DEMO?.duration,
+        fps: value.DEMO?.fps,
+      };
+    }
+    if (typeof value.seek === 'function') {
+      return {
+        kind: 'seek' as const,
+        duration: value.END,
+        fps: value.FPS,
+      };
+    }
+    throw new Error('film page exposes neither window.film.frame, window.renderAt nor window.seek');
   });
   await page.evaluate(async () => {
-    const film = (window as unknown as { film: { ready?: unknown } }).film;
-    const ready = typeof film.ready === 'function' ? (film.ready as () => unknown)() : film.ready;
-    await ready;
+    const film = (window as unknown as { film?: { ready?: unknown } }).film;
+    if (film) {
+      const ready = typeof film.ready === 'function' ? (film.ready as () => unknown)() : film.ready;
+      await ready;
+    }
     await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
-  return { context, page };
+  return { context, page, runtime };
 }
 
-async function draw(page: Page, t: number) {
-  await page.evaluate(async (time) => {
-    await (window as unknown as { film: { frame: (t: number) => unknown } }).film.frame(time);
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  }, t);
+async function draw(page: Page, t: number, kind: 'film' | 'renderAt' | 'seek') {
+  await page.evaluate(
+    async ({ time, runtime }) => {
+      const value = window as unknown as {
+        film?: { frame?: (value: number) => unknown };
+        renderAt?: (value: number) => unknown;
+        seek?: (value: number) => unknown;
+      };
+      if (runtime === 'film') await value.film?.frame?.(time);
+      else if (runtime === 'renderAt') await value.renderAt?.(time);
+      else await value.seek?.(time);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    },
+    { time: t, runtime: kind },
+  );
 }
 
 function parseRate(value: string | undefined) {
@@ -100,13 +259,21 @@ export async function renderStills(store: ProjectStore, id: string, times?: numb
     .sort((a, b) => a - b);
   const dir = store.path(id, '.studio', 'previews');
   await ensureDir(dir);
-  const browser = await launchBrowser();
+  const server = await startProjectServer(store.projectDir(id));
+  let browser: Browser | null = null;
   const files: string[] = [];
   try {
-    const { context, page } = await openFilm(browser, store.path(id, 'film.html'), timeline.width, timeline.height);
+    browser = await launchBrowser();
+    const entry = timeline.custom?.entry ?? 'film.html';
+    const { context, page, runtime } = await openFilm(
+      browser,
+      `${server.url}/${entry.split('/').map(encodeURIComponent).join('/')}`,
+      timeline.width,
+      timeline.height,
+    );
     try {
       for (const [index, time] of chosen.entries()) {
-        await draw(page, time);
+        await draw(page, time, runtime.kind);
         const rel = `.studio/previews/still-${index + 1}-${time.toFixed(3)}.png`;
         await page.screenshot({ path: store.path(id, rel), type: 'png' });
         files.push(rel);
@@ -115,7 +282,8 @@ export async function renderStills(store: ProjectStore, id: string, times?: numb
       await context.close();
     }
   } finally {
-    await browser.close();
+    await browser?.close();
+    await server.close();
   }
   await store.clearPreviewReview(id);
   return { files, times: chosen };
@@ -151,17 +319,24 @@ export async function renderFilm(store: ProjectStore, id: string, options: { fps
   const output = store.path(id, outputRel);
   await ensureDir(dirname(output));
   let browser: Browser | null = null;
+  const server = await startProjectServer(store.projectDir(id));
   const expectedFrames = Math.max(1, Math.ceil(timeline.duration * fps));
 
   try {
     browser = await launchBrowser();
-    const { context, page } = await openFilm(browser, store.path(id, 'film.html'), timeline.width, timeline.height);
+    const entry = timeline.custom?.entry ?? 'film.html';
+    const { context, page, runtime } = await openFilm(
+      browser,
+      `${server.url}/${entry.split('/').map(encodeURIComponent).join('/')}`,
+      timeline.width,
+      timeline.height,
+    );
     try {
       const total = expectedFrames;
       let lastReported = -1;
       for (let index = 0; index < total; index++) {
         const t = Math.min(timeline.duration - 0.0005, index / fps);
-        await draw(page, Math.max(0, t));
+        await draw(page, Math.max(0, t), runtime.kind);
         await page.screenshot({ path: join(frames, `frame-${String(index).padStart(5, '0')}.png`), type: 'png' });
         const percent = Math.floor(((index + 1) / total) * 85);
         if (percent >= lastReported + 10) {
@@ -390,6 +565,7 @@ export async function renderFilm(store: ProjectStore, id: string, options: { fps
     return final;
   } finally {
     await browser?.close().catch(() => undefined);
+    await server.close();
     await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
   }
 }

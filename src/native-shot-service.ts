@@ -1,10 +1,11 @@
-import type { Candidate, Shot } from './contract.js';
+import type { Candidate, Shot, TimelineStylePack } from './contract.js';
 import type { ProjectStore } from './project-store.js';
 import {
   autoNativeShotForShot,
   nativeShotSchema,
   type NativeShotSpec,
 } from './native-shot.js';
+import { getStylePack, stylePackForTimeline } from './style-packs/service.js';
 
 export async function applyNativeShot(
   store: ProjectStore,
@@ -14,6 +15,7 @@ export async function applyNativeShot(
     shotId: string;
     spec: unknown;
     actor: { kind: 'human' | 'agent'; id: string };
+    stylePack?: TimelineStylePack;
   },
 ) {
   const manifest = await store.readManifest(id);
@@ -51,6 +53,7 @@ export async function applyNativeShot(
   }
   const nextTimeline = {
     ...timeline,
+    ...(input.stylePack ? { stylePack: input.stylePack } : {}),
     shots: timeline.shots.map((item) =>
       item.id === shot.id
         ? {
@@ -89,13 +92,30 @@ export async function autoNativeShot(
     baseRevision: string;
     shotId: string;
     actor: { kind: 'human' | 'agent'; id: string };
+    stylePackId?: string;
   },
 ) {
   const timeline = await store.readTimeline(id);
   const shot = timeline.shots.find((item) => item.id === input.shotId);
   if (!shot) throw Object.assign(new Error('shot not found'), { statusCode: 404 });
+  const stylePack = input.stylePackId?.trim()
+    ? await getStylePack(input.stylePackId.trim())
+    : null;
+  const styleBinding = stylePack ? await stylePackForTimeline(stylePack.id) : undefined;
   return applyNativeShot(store, id, {
     ...input,
-    spec: autoNativeShotForShot(shot as Shot),
+    spec: autoNativeShotForShot(
+      shot as Shot,
+      stylePack
+        ? {
+            id: stylePack.id,
+            name: stylePack.name,
+            palette: stylePack.palette,
+            accent: stylePack.accent,
+            motion: stylePack.motion,
+          }
+        : null,
+    ),
+    ...(styleBinding ? { stylePack: styleBinding } : {}),
   });
 }

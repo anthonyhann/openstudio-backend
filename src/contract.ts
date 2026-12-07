@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { shotMotionSchema, shotReferenceSchema } from './reference/contract.js';
 import type { ReferenceState } from './reference/contract.js';
 
-export const CONTRACT_VERSION = '2026-12-07.2';
+export const CONTRACT_VERSION = '2026-12-07.4';
 export const FILM_SCHEMA = 'openstudio.film/1';
 export const PROJECT_SCHEMA = 'openstudio.project/1';
 
@@ -62,6 +62,20 @@ export type Shot = z.infer<typeof shotSchema>;
 export const filmAspectSchema = z.enum(['9:16', '16:9', '1:1']);
 export type FilmAspect = z.infer<typeof filmAspectSchema>;
 
+export const timelineStylePackSchema = z.object({
+  schema: z.literal('openstudio.timeline-style-pack/1'),
+  id: z.string().min(1),
+  name: z.string().min(1),
+  family: z.string().min(1),
+  accent: z.string().regex(/^#[0-9a-f]{6}$/i),
+  nativeLook: z.enum(['signal', 'editorial', 'paper', 'terminal']),
+  sourceProject: z.string().min(1),
+  sourcePath: z.string().min(1),
+  license: z.string().min(1),
+  appliedAt: z.string(),
+});
+export type TimelineStylePack = z.infer<typeof timelineStylePackSchema>;
+
 export const timelineSchema = z.object({
   schema: z.literal(FILM_SCHEMA),
   width: z.number().int().min(64).max(4096).default(1080),
@@ -95,6 +109,7 @@ export const timelineSchema = z.object({
       }),
     )
     .default([]),
+  stylePack: timelineStylePackSchema.optional(),
   custom: z
     .object({
       adapter: z.literal('html'),

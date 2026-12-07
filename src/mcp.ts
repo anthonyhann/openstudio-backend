@@ -3,6 +3,11 @@ import { listTemplates } from './templates.js';
 import { ProjectStore } from './project-store.js';
 import { listVoiceCatalog } from './voice.js';
 import { planReferenceReplica } from './reference/plan.js';
+import {
+  listStoryboardTemplates,
+  listStylePacks,
+  recommendStylePacks,
+} from './style-packs/service.js';
 
 type JsonRpcRequest = {
   jsonrpc: '2.0';
@@ -32,6 +37,43 @@ const TOOL_DEFS = [
   {
     name: 'openstudio_list_voices',
     description: 'List local Voicebox and OpenFilm provider voice templates available on this machine.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'openstudio_list_style_packs',
+    description:
+      'Search the local style-pack registry. Returns method, palette, motion grammar, license boundary and native-look mapping; no third-party media.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        q: { type: 'string' },
+        family: { type: 'string' },
+        source: { type: 'string' },
+        tier: { type: 'string' },
+        nativeLook: { type: 'string' },
+        limit: { type: 'number' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'openstudio_recommend_style',
+    description:
+      'Recommend style packs and one of the six knowledge-storyboard templates from a script or topic.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string' },
+        aspect: { type: 'string', enum: ['9:16', '16:9', '1:1'] },
+        limit: { type: 'number' },
+      },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'openstudio_list_storyboard_templates',
+    description: 'List the six distilled knowledge-storyboard mother templates and their beats.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -107,6 +149,29 @@ async function toolResult(name: string, args: Record<string, unknown>) {
   }
   if (name === 'openstudio_list_voices') {
     return { voices: await listVoiceCatalog() };
+  }
+  if (name === 'openstudio_list_style_packs') {
+    return listStylePacks({
+      q: typeof args.q === 'string' ? args.q : undefined,
+      family: typeof args.family === 'string' ? args.family : undefined,
+      source: typeof args.source === 'string' ? args.source : undefined,
+      tier: typeof args.tier === 'string' ? args.tier : undefined,
+      nativeLook: typeof args.nativeLook === 'string' ? args.nativeLook : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined,
+    });
+  }
+  if (name === 'openstudio_recommend_style') {
+    return recommendStylePacks({
+      text: typeof args.text === 'string' ? args.text : '',
+      aspect:
+        args.aspect === '16:9' || args.aspect === '1:1' || args.aspect === '9:16'
+          ? args.aspect
+          : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined,
+    });
+  }
+  if (name === 'openstudio_list_storyboard_templates') {
+    return listStoryboardTemplates();
   }
   if (name === 'openstudio_read_evidence') {
     const id = await resolveProject(args.projectId as string | undefined);

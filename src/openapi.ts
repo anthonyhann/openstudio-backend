@@ -22,6 +22,11 @@ import { templateAutoFitReportSchema } from './template-auto-fit.js';
 import { nativeShotSchema } from './native-shot.js';
 import { platformMatrixReportSchema } from './platform-matrix.js';
 import { familyPublishPackageSchema } from './platform-package.js';
+import {
+  stylePackRecommendationSchema,
+  stylePackSchema,
+  storyboardTemplateSchema,
+} from './style-packs/contract.js';
 
 type JsonObject = Record<string, unknown>;
 
@@ -90,6 +95,47 @@ export function createOpenApiDocument() {
     NativeShot: component(nativeShotSchema),
     PlatformMatrixReport: component(platformMatrixReportSchema),
     FamilyPublishPackage: component(familyPublishPackageSchema),
+    StylePack: component(stylePackSchema),
+    StylePackRecommendation: component(stylePackRecommendationSchema),
+    StoryboardTemplate: component(storyboardTemplateSchema),
+    CanvasImportReport: {
+      type: 'object',
+      required: ['schema', 'entry', 'root', 'runtime', 'metadata', 'html', 'files', 'inlined', 'warnings'],
+      properties: {
+        schema: { type: 'string', enum: ['openstudio.canvas-import/1'] },
+        entry: { type: 'string' },
+        root: { type: 'string' },
+        runtime: {
+          type: 'string',
+          enum: ['film-frame', 'canvas-renderAt', 'canvas-seek', 'unknown'],
+        },
+        metadata: {
+          type: 'object',
+          required: ['width', 'height', 'fps', 'duration', 'sources'],
+          properties: {
+            width: { type: 'number' },
+            height: { type: 'number' },
+            fps: { type: 'number' },
+            duration: { type: 'number' },
+            sources: { type: 'array', items: { type: 'string' } },
+          },
+        },
+        html: { type: 'string' },
+        files: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['path', 'bytes'],
+            properties: {
+              path: { type: 'string' },
+              bytes: { type: 'number' },
+            },
+          },
+        },
+        inlined: { type: 'array', items: { type: 'string' } },
+        warnings: { type: 'array', items: { type: 'string' } },
+      },
+    },
     ReferenceStructureReport: component(referenceStructureReportSchema),
     ProjectSnapshot: {
       type: 'object',
@@ -164,7 +210,9 @@ export function createOpenApiDocument() {
       { name: 'projects' },
       { name: 'operations' },
       { name: 'voice' },
+      { name: 'style-packs' },
       { name: 'templates' },
+      { name: 'custom-film' },
       { name: 'agent' },
       { name: 'preview' },
       { name: 'render' },
@@ -177,6 +225,42 @@ export function createOpenApiDocument() {
     paths: {
       '/api/v1/health': {
         get: operation('system', 'Health, contract version and enabled features.'),
+      },
+      '/api/v1/style-packs': {
+        get: operation(
+          'style-packs',
+          'Search the local style-pack registry by family, source, tier or native look.',
+          { 200: jsonResponse('Style pack list.') },
+        ),
+      },
+      '/api/v1/style-packs/recommend': {
+        post: operation(
+          'style-packs',
+          'Recommend style packs and one storyboard mother template from the script.',
+          { 200: jsonResponse('Style recommendation.', ref('StylePackRecommendation')) },
+        ),
+      },
+      '/api/v1/style-packs/storyboard-templates': {
+        get: operation('style-packs', 'List the six distilled knowledge-storyboard templates.', {
+          200: jsonResponse('Storyboard template list.'),
+        }),
+      },
+      '/api/v1/style-packs/storyboard-templates/{id}': {
+        get: operation('style-packs', 'Read one storyboard mother template.', {
+          200: jsonResponse('Storyboard template.', ref('StoryboardTemplate')),
+        }),
+      },
+      '/api/v1/style-packs/{id}': {
+        get: operation('style-packs', 'Read one style pack and its license boundary.', {
+          200: jsonResponse('Style pack.', ref('StylePack')),
+        }),
+      },
+      '/api/v1/custom-film/inspect': {
+        post: operation(
+          'custom-film',
+          'Inspect a user-selected Canvas folder: detect runtime and metadata, inline local scripts/styles/JSON, rewrite absolute paths and return a self-contained HTML report.',
+          { 200: jsonResponse('Canvas import inspection.', ref('CanvasImportReport')) },
+        ),
       },
       '/api/v1/diagnostics': {
         get: operation('system', 'Local runtime diagnostics with secrets redacted.'),

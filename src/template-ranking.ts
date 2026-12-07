@@ -13,6 +13,7 @@ import { listTemplates, type TemplateInfo } from './templates.js';
 import { OpenMotionTemplateDriver } from './template-drivers/openmotion.js';
 import { readTemplateLibraryRecord } from './template-drivers/library.js';
 import type { TemplateDocument } from './template-drivers/contract.js';
+import { getStylePack } from './style-packs/service.js';
 
 type Look = Shot['look'];
 type Layout = Shot['layout'];
@@ -431,6 +432,7 @@ function recommendationFor(
   history: Map<Look, number>,
   totalHistory: number,
   aspect: '9:16' | '16:9' | '1:1',
+  stylePack?: { id: string; name: string; nativeLook: Look; accent: string } | null,
 ): TemplateRecommendation {
   const issues = [...candidate.issues];
   if (!candidate.info.aspect.includes(aspect)) {
@@ -472,17 +474,26 @@ function recommendationFor(
       }));
   for (const fit of fits) issues.push(...fit.issues);
   const look = candidate.look;
-  const semantic = look ? semanticScore(look, shots) : 0.3;
-  const visual = look ? visualScore(look, shots) : 0.3;
+  const styleMatch = Boolean(stylePack && look === stylePack.nativeLook);
+  const semantic = clamp01((look ? semanticScore(look, shots) : 0.3) + (styleMatch ? 0.12 : 0));
+  const visual = clamp01((look ? visualScore(look, shots) : 0.3) + (styleMatch ? 0.18 : 0));
   const capacity = capacityScore(fits, shots);
   const structure = candidate.structure;
   const historyValue = historyScore(look, history, totalHistory);
-  const score = Math.round(
-    (semantic * 0.32 + visual * 0.24 + capacity * 0.2 + structure * 0.14 + historyValue * 0.1) *
-      100,
+  const styleBonus = styleMatch ? 18 : 0;
+  const score = Math.min(
+    100,
+    Math.round(
+      (semantic * 0.32 + visual * 0.24 + capacity * 0.2 + structure * 0.14 + historyValue * 0.1) *
+        100 +
+        styleBonus,
+    ),
   );
   const hasError = issues.some((issue) => issue.severity === 'error');
   const reasons: string[] = [];
+  if (styleMatch && stylePack) {
+    reasons.push(`风格包「${stylePack.name}」匹配 ${candidate.info.name}`);
+  }
   if (look) {
     const keywordHits = shots.filter((shot) =>
       LOOK_KEYWORDS[look].some((keyword) =>
@@ -523,8 +534,11 @@ function recommendationFor(
 export async function recommendTemplates(
   store: ProjectStore,
   id: string,
-  options: { source?: RankingSource; document?: TemplateDocument } = {},
+  options: { source?: RankingSource; document?: TemplateDocument; stylePackId?: string } = {},
 ): Promise<TemplateRankingReport> {
+  const stylePack = options.stylePackId
+    ? await getStylePack(options.stylePackId)
+    : null;
   const context = await rankingShots(store, id, options.source ?? 'auto');
   const candidates = await templateCandidates(store, id, context.shots, options.document);
   const timeline = context.timeline;
@@ -537,6 +551,14 @@ export async function recommendTemplates(
       history,
       timeline.shots.length,
       context.manifest.format.aspect,
+      stylePack
+        ? {
+            id: stylePack.id,
+            name: stylePack.name,
+            nativeLook: stylePack.nativeLook,
+            accent: stylePack.accent,
+          }
+        : null,
     ),
   );
   recommendations.sort((a, b) => b.score - a.score);

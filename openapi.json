@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenStudio Local API",
-    "version": "2026-12-07.2",
+    "version": "2026-12-07.4",
     "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
     "license": {
       "name": "MIT"
@@ -32,7 +32,13 @@
       "name": "voice"
     },
     {
+      "name": "style-packs"
+    },
+    {
       "name": "templates"
+    },
+    {
+      "name": "custom-film"
     },
     {
       "name": "agent"
@@ -69,6 +75,112 @@
         "responses": {
           "200": {
             "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/style-packs": {
+      "get": {
+        "tags": [
+          "style-packs"
+        ],
+        "summary": "Search the local style-pack registry by family, source, tier or native look.",
+        "responses": {
+          "200": {
+            "description": "Style pack list."
+          }
+        }
+      }
+    },
+    "/api/v1/style-packs/recommend": {
+      "post": {
+        "tags": [
+          "style-packs"
+        ],
+        "summary": "Recommend style packs and one storyboard mother template from the script.",
+        "responses": {
+          "200": {
+            "description": "Style recommendation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StylePackRecommendation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/style-packs/storyboard-templates": {
+      "get": {
+        "tags": [
+          "style-packs"
+        ],
+        "summary": "List the six distilled knowledge-storyboard templates.",
+        "responses": {
+          "200": {
+            "description": "Storyboard template list."
+          }
+        }
+      }
+    },
+    "/api/v1/style-packs/storyboard-templates/{id}": {
+      "get": {
+        "tags": [
+          "style-packs"
+        ],
+        "summary": "Read one storyboard mother template.",
+        "responses": {
+          "200": {
+            "description": "Storyboard template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryboardTemplate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/style-packs/{id}": {
+      "get": {
+        "tags": [
+          "style-packs"
+        ],
+        "summary": "Read one style pack and its license boundary.",
+        "responses": {
+          "200": {
+            "description": "Style pack.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StylePack"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/custom-film/inspect": {
+      "post": {
+        "tags": [
+          "custom-film"
+        ],
+        "summary": "Inspect a user-selected Canvas folder: detect runtime and metadata, inline local scripts/styles/JSON, rewrite absolute paths and return a self-contained HTML report.",
+        "responses": {
+          "200": {
+            "description": "Canvas import inspection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasImportReport"
+                }
+              }
+            }
           }
         }
       }
@@ -1223,6 +1335,68 @@
               ],
               "additionalProperties": false
             }
+          },
+          "stylePack": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "type": "string",
+                "const": "openstudio.timeline-style-pack/1"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "family": {
+                "type": "string",
+                "minLength": 1
+              },
+              "accent": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "nativeLook": {
+                "type": "string",
+                "enum": [
+                  "signal",
+                  "editorial",
+                  "paper",
+                  "terminal"
+                ]
+              },
+              "sourceProject": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourcePath": {
+                "type": "string",
+                "minLength": 1
+              },
+              "license": {
+                "type": "string",
+                "minLength": 1
+              },
+              "appliedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "schema",
+              "id",
+              "name",
+              "family",
+              "accent",
+              "nativeLook",
+              "sourceProject",
+              "sourcePath",
+              "license",
+              "appliedAt"
+            ],
+            "additionalProperties": false
           },
           "custom": {
             "type": "object",
@@ -4221,6 +4395,1022 @@
           "note"
         ],
         "additionalProperties": false
+      },
+      "StylePack": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.style-pack/1"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "nameEn": {
+            "default": "",
+            "type": "string"
+          },
+          "family": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "core",
+              "enhanced",
+              "reference"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string",
+                "enum": [
+                  "vibe-knowledge",
+                  "vibe-knowledge-film",
+                  "mg-styles-15",
+                  "openstudio"
+                ]
+              },
+              "repository": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "license": {
+                "type": "string",
+                "enum": [
+                  "MIT",
+                  "Apache-2.0",
+                  "internal"
+                ]
+              },
+              "attribution": {
+                "type": "string",
+                "minLength": 1
+              },
+              "assetBoundary": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "project",
+              "repository",
+              "path",
+              "license",
+              "attribution",
+              "assetBoundary"
+            ],
+            "additionalProperties": false
+          },
+          "formats": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "9:16",
+                "16:9",
+                "1:1"
+              ]
+            }
+          },
+          "subjects": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "keywords": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "palette": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accent": {
+            "type": "string",
+            "pattern": "^#[0-9a-f]{6}$"
+          },
+          "typography": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "composition": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "motion": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "camera": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sound": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signature": {
+            "default": "",
+            "type": "string"
+          },
+          "bestFor": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "avoid": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nativeLook": {
+            "type": "string",
+            "enum": [
+              "signal",
+              "editorial",
+              "paper",
+              "terminal"
+            ]
+          },
+          "engine": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "native-look",
+                  "external-canvas",
+                  "metadata"
+                ]
+              },
+              "runtime": {
+                "type": "string",
+                "enum": [
+                  "window.film.frame",
+                  "window.renderAt",
+                  "window.seek"
+                ]
+              },
+              "executable": {
+                "type": "boolean"
+              },
+              "importable": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "executable",
+              "importable",
+              "note"
+            ],
+            "additionalProperties": false
+          },
+          "qualityChecks": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "schema",
+          "id",
+          "name",
+          "nameEn",
+          "family",
+          "tier",
+          "summary",
+          "source",
+          "formats",
+          "subjects",
+          "keywords",
+          "palette",
+          "accent",
+          "typography",
+          "composition",
+          "motion",
+          "camera",
+          "sound",
+          "signature",
+          "bestFor",
+          "avoid",
+          "nativeLook",
+          "engine",
+          "qualityChecks"
+        ],
+        "additionalProperties": false
+      },
+      "StylePackRecommendation": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.style-recommendation/1"
+          },
+          "query": {
+            "default": "",
+            "type": "string"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "9:16",
+              "16:9",
+              "1:1"
+            ]
+          },
+          "generatedAt": {
+            "type": "string"
+          },
+          "storyboardTemplate": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "schema": {
+                    "type": "string",
+                    "const": "openstudio.storyboard-template/1"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "nameEn": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "duration": {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "max": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "min",
+                      "max"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "bestFor": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "beats": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "action": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "visual": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "proof": {
+                          "default": "",
+                          "type": "string"
+                        },
+                        "seconds": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "action",
+                        "visual",
+                        "proof"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "rules": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "bestStyleIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "project": {
+                        "type": "string",
+                        "enum": [
+                          "vibe-knowledge",
+                          "vibe-knowledge-film",
+                          "mg-styles-15",
+                          "openstudio"
+                        ]
+                      },
+                      "repository": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "path": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "license": {
+                        "type": "string",
+                        "enum": [
+                          "MIT",
+                          "Apache-2.0",
+                          "internal"
+                        ]
+                      },
+                      "attribution": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "assetBoundary": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "project",
+                      "repository",
+                      "path",
+                      "license",
+                      "attribution",
+                      "assetBoundary"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "schema",
+                  "id",
+                  "name",
+                  "nameEn",
+                  "summary",
+                  "duration",
+                  "bestFor",
+                  "beats",
+                  "rules",
+                  "bestStyleIds",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pack": {
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "const": "openstudio.style-pack/1"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "nameEn": {
+                      "default": "",
+                      "type": "string"
+                    },
+                    "family": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "tier": {
+                      "type": "string",
+                      "enum": [
+                        "core",
+                        "enhanced",
+                        "reference"
+                      ]
+                    },
+                    "summary": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string",
+                          "enum": [
+                            "vibe-knowledge",
+                            "vibe-knowledge-film",
+                            "mg-styles-15",
+                            "openstudio"
+                          ]
+                        },
+                        "repository": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "path": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "license": {
+                          "type": "string",
+                          "enum": [
+                            "MIT",
+                            "Apache-2.0",
+                            "internal"
+                          ]
+                        },
+                        "attribution": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "assetBoundary": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "repository",
+                        "path",
+                        "license",
+                        "attribution",
+                        "assetBoundary"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "formats": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "9:16",
+                          "16:9",
+                          "1:1"
+                        ]
+                      }
+                    },
+                    "subjects": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "keywords": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "palette": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "accent": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-f]{6}$"
+                    },
+                    "typography": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "composition": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "motion": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "camera": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "sound": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "signature": {
+                      "default": "",
+                      "type": "string"
+                    },
+                    "bestFor": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "avoid": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "nativeLook": {
+                      "type": "string",
+                      "enum": [
+                        "signal",
+                        "editorial",
+                        "paper",
+                        "terminal"
+                      ]
+                    },
+                    "engine": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "native-look",
+                            "external-canvas",
+                            "metadata"
+                          ]
+                        },
+                        "runtime": {
+                          "type": "string",
+                          "enum": [
+                            "window.film.frame",
+                            "window.renderAt",
+                            "window.seek"
+                          ]
+                        },
+                        "executable": {
+                          "type": "boolean"
+                        },
+                        "importable": {
+                          "type": "boolean"
+                        },
+                        "note": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "executable",
+                        "importable",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "qualityChecks": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "id",
+                    "name",
+                    "nameEn",
+                    "family",
+                    "tier",
+                    "summary",
+                    "source",
+                    "formats",
+                    "subjects",
+                    "keywords",
+                    "palette",
+                    "accent",
+                    "typography",
+                    "composition",
+                    "motion",
+                    "camera",
+                    "sound",
+                    "signature",
+                    "bestFor",
+                    "avoid",
+                    "nativeLook",
+                    "engine",
+                    "qualityChecks"
+                  ],
+                  "additionalProperties": false
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "reasons": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "matchedSubjects": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "pack",
+                "score",
+                "reasons",
+                "matchedSubjects"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schema",
+          "query",
+          "aspect",
+          "generatedAt",
+          "storyboardTemplate",
+          "recommendations"
+        ],
+        "additionalProperties": false
+      },
+      "StoryboardTemplate": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.storyboard-template/1"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "nameEn": {
+            "default": "",
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "duration": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "max": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ],
+            "additionalProperties": false
+          },
+          "bestFor": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "beats": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "action": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "visual": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "proof": {
+                  "default": "",
+                  "type": "string"
+                },
+                "seconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "action",
+                "visual",
+                "proof"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bestStyleIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string",
+                "enum": [
+                  "vibe-knowledge",
+                  "vibe-knowledge-film",
+                  "mg-styles-15",
+                  "openstudio"
+                ]
+              },
+              "repository": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "license": {
+                "type": "string",
+                "enum": [
+                  "MIT",
+                  "Apache-2.0",
+                  "internal"
+                ]
+              },
+              "attribution": {
+                "type": "string",
+                "minLength": 1
+              },
+              "assetBoundary": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "project",
+              "repository",
+              "path",
+              "license",
+              "attribution",
+              "assetBoundary"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "id",
+          "name",
+          "nameEn",
+          "summary",
+          "duration",
+          "bestFor",
+          "beats",
+          "rules",
+          "bestStyleIds",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "CanvasImportReport": {
+        "type": "object",
+        "required": [
+          "schema",
+          "entry",
+          "root",
+          "runtime",
+          "metadata",
+          "html",
+          "files",
+          "inlined",
+          "warnings"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "openstudio.canvas-import/1"
+            ]
+          },
+          "entry": {
+            "type": "string"
+          },
+          "root": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string",
+            "enum": [
+              "film-frame",
+              "canvas-renderAt",
+              "canvas-seek",
+              "unknown"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "required": [
+              "width",
+              "height",
+              "fps",
+              "duration",
+              "sources"
+            ],
+            "properties": {
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "duration": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "html": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "bytes"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "inlined": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "ReferenceStructureReport": {
         "type": "object",

@@ -63,6 +63,14 @@ export const nativeShotSchema = z.object({
 });
 export type NativeShotSpec = z.infer<typeof nativeShotSchema>;
 
+export type NativeStyleHint = {
+  id: string;
+  name: string;
+  palette: string[];
+  accent: string;
+  motion: string[];
+};
+
 const PALETTES: Record<
   Shot['look'],
   { bg: [string, string]; ink: string; soft: string; accent: string }
@@ -92,9 +100,58 @@ function clip(value: string, limit = 180) {
   return Array.from(value).slice(0, limit).join('');
 }
 
-export function autoNativeShotForShot(shot: Shot): NativeShotSpec {
+function relativeLuminance(hex: string) {
+  const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
+  const linear = channels.map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * (linear[0] ?? 0) + 0.7152 * (linear[1] ?? 0) + 0.0722 * (linear[2] ?? 0);
+}
+
+function contrastRatio(a: string, b: string) {
+  const l1 = relativeLuminance(a);
+  const l2 = relativeLuminance(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function shade(hex: string, amount: number) {
+  return `#${[1, 3, 5]
+    .map((index) => {
+      const value = parseInt(hex.slice(index, index + 2), 16);
+      return Math.max(0, Math.min(255, Math.round(value + amount * 255)))
+        .toString(16)
+        .padStart(2, '0');
+    })
+    .join('')}`;
+}
+
+function bestInk(background: string, palette: string[]) {
+  const candidates = [...palette, '#f6f2ea', '#111111'];
+  return candidates
+    .map((color) => ({ color, contrast: contrastRatio(color, background) }))
+    .sort((a, b) => b.contrast - a.contrast)[0]!.color;
+}
+
+function styleEnter(motion: string[]): NativeShotLayer['enter'] {
+  const text = motion.join(' ');
+  if (/slide|滑|推|横移|平移/u.test(text)) return 'slide-left';
+  if (/fade|淡入|淡出/u.test(text)) return 'fade';
+  if (/弹|pop|overshoot|spring|回弹/u.test(text)) return 'rise';
+  return 'rise';
+}
+
+export function autoNativeShotForShot(shot: Shot, style?: NativeStyleHint | null): NativeShotSpec {
   const palette = PALETTES[shot.look];
-  const accent = shot.accent || palette.accent;
+  const stylePalette = (style?.palette ?? []).filter((color) => /^#[0-9a-f]{6}$/i.test(color));
+  const styleBackground = stylePalette[0];
+  const background = styleBackground ?? palette.bg[0];
+  const background2 = styleBackground
+    ? shade(background, relativeLuminance(background) > 0.5 ? -0.1 : 0.14)
+    : palette.bg[1];
+  const ink = styleBackground ? bestInk(background, stylePalette) : palette.ink;
+  const soft = styleBackground ? ink : palette.soft;
+  const accent = style?.accent || shot.accent || palette.accent;
+  const enter = styleEnter(style?.motion ?? []);
   const layers: NativeShotLayer[] = [];
   let order = 0;
   const nextDelay = () => {
@@ -108,7 +165,7 @@ export function autoNativeShotForShot(shot: Shot): NativeShotSpec {
     kind: 'text',
     box: { x: 0.02, y: 0.03, w: 0.7, h: 0.07 },
     text: clip(shot.kicker || 'OPENSTUDIO / NATIVE'),
-    color: palette.soft,
+    color: soft,
     fontSize: 22,
     fontWeight: 650,
     letterSpacing: 2.4,
@@ -143,12 +200,12 @@ export function autoNativeShotForShot(shot: Shot): NativeShotSpec {
       kind: 'text',
       box: { x: 0.02, y: 0.2, w: 0.88, h: 0.34 },
       text: clip(shot.title.trim()),
-      color: palette.ink,
+      color: ink,
       fontSize: titleFont(shot.title),
       fontWeight: 780,
       letterSpacing: -2.4,
       lineHeight: 1.08,
-      enter: 'rise',
+      enter,
       delay: nextDelay(),
       duration: 0.65,
     });
@@ -182,7 +239,7 @@ export function autoNativeShotForShot(shot: Shot): NativeShotSpec {
         kind: 'text',
         box: { x: 0.075, y, w: 0.8, h: 0.085 },
         text: clip(item),
-        color: palette.soft,
+        color: soft,
         fontSize: 31,
         fontWeight: 500,
         lineHeight: 1.35,
@@ -197,11 +254,11 @@ export function autoNativeShotForShot(shot: Shot): NativeShotSpec {
       kind: 'text',
       box: { x: 0.02, y: 0.52, w: 0.86, h: 0.28 },
       text: clip(shot.body || shot.title),
-      color: palette.ink,
+      color: ink,
       fontSize: 48,
       fontWeight: 520,
       lineHeight: 1.38,
-      enter: 'rise',
+      enter,
       delay: nextDelay(),
       duration: 0.6,
     });
@@ -211,7 +268,7 @@ export function autoNativeShotForShot(shot: Shot): NativeShotSpec {
       kind: 'text',
       box: { x: 0.02, y: 0.58, w: 0.82, h: 0.23 },
       text: clip(shot.body.trim()),
-      color: palette.soft,
+      color: soft,
       fontSize: bodyFont(shot.body),
       fontWeight: 480,
       lineHeight: 1.5,
@@ -231,13 +288,30 @@ export function autoNativeShotForShot(shot: Shot): NativeShotSpec {
     delay: nextDelay(),
     duration: 0.6,
   });
+  if (
+    style &&
+    /线|描边|stroke|grid|网格|扫描|rule|underline/u.test(
+      `${style.name} ${style.motion.join(' ')}`,
+    )
+  ) {
+    layers.push({
+      id: 'style-rule-bottom',
+      kind: 'line',
+      box: { x: 0.02, y: 0.93, w: 0.96, h: 0.004 },
+      fill: accent,
+      opacity: 0.34,
+      enter: 'reveal',
+      delay: nextDelay(),
+      duration: 0.72,
+    });
+  }
 
   return nativeShotSchema.parse({
     schema: 'openstudio.native-shot/1',
-    summary: `Deterministic native fallback for ${shot.id}: ${shot.title.slice(0, 60)}`,
+    summary: `Deterministic native fallback for ${shot.id}: ${shot.title.slice(0, 60)}${style ? ` · ${style.name}` : ''}`,
     background: {
       kind: 'gradient',
-      colors: palette.bg,
+      colors: [background, background2],
       angle: 152,
     },
     layers: layers.slice(0, 16),
