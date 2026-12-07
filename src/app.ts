@@ -72,6 +72,7 @@ import { recommendTemplates } from './template-ranking.js';
 import { autoFitTemplate } from './template-auto-fit.js';
 import { applyNativeShot, autoNativeShot } from './native-shot-service.js';
 import { buildPreflight } from './preflight.js';
+import { buildPlatformMatrix } from './platform-matrix.js';
 import { asrStatus, triggerAsrModelDownload } from './asr.js';
 import {
   createVoiceboxClone,
@@ -228,7 +229,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     product: 'OpenStudio',
     contractVersion: CONTRACT_VERSION,
-    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'native-shot', 'format-variants', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
+    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'templates', 'template-library', 'template-ranking', 'native-shot', 'format-variants', 'platform-matrix', 'custom-film', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
     chrome: process.env.OPENSTUDIO_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     voiceProviders: ['voicebox', 'openfilm providers', 'mock in test'],
   }));
@@ -1336,6 +1337,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.get('/api/v1/projects/:id/preflight', async (request) => {
     const { id } = request.params as { id: string };
     return buildPreflight(store, id);
+  });
+
+  app.get('/api/v1/projects/:id/platform-matrix', async (request) => {
+    const { id } = request.params as { id: string };
+    return buildPlatformMatrix(store, id);
   });
 
   app.get('/api/v1/projects/:id/export/video', async (request, reply) => {

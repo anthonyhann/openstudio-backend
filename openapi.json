@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenStudio Local API",
-    "version": "2026-12-06.1",
+    "version": "2026-12-07.1",
     "description": "Local-first production API. Files in the project directory are the source of truth. The desktop shell injects a per-session bearer token through the x-openstudio-token header.",
     "license": {
       "name": "MIT"
@@ -182,6 +182,19 @@
           "projects"
         ],
         "summary": "Copy the project into an independent aspect variant with script, voice and assets.",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/platform-matrix": {
+      "get": {
+        "tags": [
+          "publish"
+        ],
+        "summary": "Resolve each platform to its preferred aspect variant and readiness state.",
         "responses": {
           "200": {
             "description": "Successful response."
@@ -814,6 +827,35 @@
                 "type": "string"
               }
             },
+            "additionalProperties": false
+          },
+          "lineage": {
+            "type": "object",
+            "properties": {
+              "rootProjectId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "sourceProjectId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "aspect": {
+                "type": "string",
+                "enum": [
+                  "9:16",
+                  "16:9",
+                  "1:1"
+                ]
+              }
+            },
+            "required": [
+              "rootProjectId",
+              "sourceProjectId",
+              "aspect"
+            ],
             "additionalProperties": false
           },
           "createdAt": {
@@ -3659,6 +3701,327 @@
           "schema",
           "summary",
           "layers"
+        ],
+        "additionalProperties": false
+      },
+      "PlatformMatrixReport": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "openstudio.platform-matrix/1"
+          },
+          "rootProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "generatedAt": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "aspect": {
+                  "type": "string",
+                  "enum": [
+                    "9:16",
+                    "16:9",
+                    "1:1"
+                  ]
+                },
+                "revision": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "current": {
+                  "type": "boolean"
+                },
+                "renderReady": {
+                  "type": "boolean"
+                },
+                "coverReady": {
+                  "type": "boolean"
+                },
+                "signed": {
+                  "type": "boolean"
+                },
+                "predictionReady": {
+                  "type": "boolean"
+                },
+                "packageReady": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "aspect",
+                "revision",
+                "current",
+                "renderReady",
+                "coverReady",
+                "signed",
+                "predictionReady",
+                "packageReady"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "platform": {
+                  "type": "string",
+                  "enum": [
+                    "douyin",
+                    "bilibili",
+                    "channels",
+                    "xiaohongshu",
+                    "x",
+                    "youtube"
+                  ]
+                },
+                "preferredAspect": {
+                  "type": "string",
+                  "enum": [
+                    "9:16",
+                    "16:9",
+                    "1:1"
+                  ]
+                },
+                "supportedAspects": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "9:16",
+                      "16:9",
+                      "1:1"
+                    ]
+                  }
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ready",
+                    "review",
+                    "needs-project",
+                    "needs-render",
+                    "needs-cover",
+                    "needs-signoff",
+                    "needs-prediction",
+                    "needs-gate"
+                  ]
+                },
+                "projectId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "projectTitle": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "aspect": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "9:16",
+                        "16:9",
+                        "1:1"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "revision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "renderHash": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "coverHash": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "preset": {
+                  "type": "object",
+                  "properties": {
+                    "aspect": {
+                      "type": "string"
+                    },
+                    "titleLimit": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxSeconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "aspect",
+                    "titleLimit",
+                    "maxSeconds"
+                  ],
+                  "additionalProperties": false
+                },
+                "issues": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "info",
+                          "warning",
+                          "error"
+                        ]
+                      },
+                      "detail": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "severity",
+                      "detail"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "variantAction": {
+                  "type": "object",
+                  "properties": {
+                    "aspect": {
+                      "type": "string",
+                      "enum": [
+                        "9:16",
+                        "16:9",
+                        "1:1"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "aspect",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "platform",
+                "preferredAspect",
+                "supportedAspects",
+                "status",
+                "projectId",
+                "projectTitle",
+                "aspect",
+                "revision",
+                "renderHash",
+                "coverHash",
+                "preset",
+                "issues"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "missingAspects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "9:16",
+                "16:9",
+                "1:1"
+              ]
+            }
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "platforms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ready": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "needsProject": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "needsWork": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "platforms",
+              "ready",
+              "needsProject",
+              "needsWork"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "rootProjectId",
+          "sourceProjectId",
+          "generatedAt",
+          "projects",
+          "platforms",
+          "missingAspects",
+          "summary"
         ],
         "additionalProperties": false
       },

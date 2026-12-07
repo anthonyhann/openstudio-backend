@@ -202,6 +202,7 @@ export class ProjectStore {
     script?: string;
     actor?: { kind: 'human' | 'agent'; id: string };
     format?: { aspect?: '9:16' | '16:9' | '1:1'; width?: number; height?: number; fps?: number };
+    lineage?: ProjectManifest['lineage'];
   }) {
     await this.init();
     const id = uid();
@@ -224,6 +225,7 @@ export class ProjectStore {
       currentRevision: 'pending',
       locks: { shots: [], tracks: [], elements: [], covers: [] },
       frozen: {},
+      ...(input.lineage ? { lineage: input.lineage } : {}),
       createdAt: at,
       updatedAt: at,
     };
@@ -361,6 +363,11 @@ This equal-weight formula is a temporary cold-start prior. After five published 
       script,
       format: { aspect: input.aspect, fps: source.format.fps },
       actor: input.actor,
+      lineage: {
+        rootProjectId: source.lineage?.rootProjectId ?? source.id,
+        sourceProjectId: source.id,
+        aspect: input.aspect,
+      },
     });
     const target = this.projectDir(created.manifest.id);
     await copyTree(this.path(id, 'brand'), join(target, 'brand'));

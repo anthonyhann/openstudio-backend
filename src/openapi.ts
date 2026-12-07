@@ -20,6 +20,7 @@ import { referenceStructureReportSchema } from './reference/structure.js';
 import { templateRankingReportSchema } from './template-ranking.js';
 import { templateAutoFitReportSchema } from './template-auto-fit.js';
 import { nativeShotSchema } from './native-shot.js';
+import { platformMatrixReportSchema } from './platform-matrix.js';
 
 type JsonObject = Record<string, unknown>;
 
@@ -86,6 +87,7 @@ export function createOpenApiDocument() {
     TemplateRankingReport: component(templateRankingReportSchema),
     TemplateAutoFitReport: component(templateAutoFitReportSchema),
     NativeShot: component(nativeShotSchema),
+    PlatformMatrixReport: component(platformMatrixReportSchema),
     ReferenceStructureReport: component(referenceStructureReportSchema),
     ProjectSnapshot: {
       type: 'object',
@@ -200,6 +202,12 @@ export function createOpenApiDocument() {
         post: operation(
           'projects',
           'Copy the project into an independent aspect variant with script, voice and assets.',
+        ),
+      },
+      '/api/v1/projects/{id}/platform-matrix': {
+        get: operation(
+          'publish',
+          'Resolve each platform to its preferred aspect variant and readiness state.',
         ),
       },
       '/api/v1/projects/{id}/timeline': {
