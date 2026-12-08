@@ -27,6 +27,10 @@ import {
   stylePackSchema,
   storyboardTemplateSchema,
 } from './style-packs/contract.js';
+import {
+  diagnosisReportSchema,
+  diagnosisStateSchema,
+} from './diagnosis/contract.js';
 
 type JsonObject = Record<string, unknown>;
 
@@ -98,6 +102,8 @@ export function createOpenApiDocument() {
     StylePack: component(stylePackSchema),
     StylePackRecommendation: component(stylePackRecommendationSchema),
     StoryboardTemplate: component(storyboardTemplateSchema),
+    DiagnosisReport: component(diagnosisReportSchema),
+    DiagnosisState: component(diagnosisStateSchema),
     CanvasImportReport: {
       type: 'object',
       required: ['schema', 'entry', 'root', 'runtime', 'metadata', 'html', 'files', 'inlined', 'warnings'],
@@ -213,6 +219,7 @@ export function createOpenApiDocument() {
       { name: 'style-packs' },
       { name: 'templates' },
       { name: 'custom-film' },
+      { name: 'diagnosis' },
       { name: 'agent' },
       { name: 'preview' },
       { name: 'render' },
@@ -260,6 +267,32 @@ export function createOpenApiDocument() {
           'custom-film',
           'Inspect a user-selected Canvas folder: detect runtime and metadata, inline local scripts/styles/JSON, rewrite absolute paths and return a self-contained HTML report.',
           { 200: jsonResponse('Canvas import inspection.', ref('CanvasImportReport')) },
+        ),
+      },
+      '/api/v1/projects/{id}/diagnosis': {
+        get: operation('diagnosis', 'Read the uploaded short film and diagnosis report.', {
+          200: jsonResponse('Short-film diagnosis state.', ref('DiagnosisState')),
+        }),
+      },
+      '/api/v1/projects/{id}/diagnosis/import': {
+        post: operation(
+          'diagnosis',
+          'Upload a short film for shot, rhythm, sound, emotion and copy diagnosis.',
+          { 200: jsonResponse('Imported diagnosis source.', ref('DiagnosisState')) },
+        ),
+      },
+      '/api/v1/projects/{id}/diagnosis/analyze': {
+        post: operation(
+          'diagnosis',
+          'Analyze the uploaded short film and generate timecoded fixes plus PDF/PPTX/MP3 exports.',
+          { 200: jsonResponse('Diagnosis result.', ref('DiagnosisState')) },
+        ),
+      },
+      '/api/v1/projects/{id}/diagnosis/exports': {
+        post: operation(
+          'diagnosis',
+          'Regenerate PDF, PPTX or MP3 diagnosis exports from the same report.',
+          { 200: jsonResponse('Diagnosis result.', ref('DiagnosisState')) },
         ),
       },
       '/api/v1/diagnostics': {

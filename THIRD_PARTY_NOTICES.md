@@ -37,6 +37,12 @@ or reference-film frames are redistributed by OpenStudio.
 - Excluded: font files, third-party images/audio, instrument samples and other
   assets that keep their own licenses.
 
+## Runtime libraries
+
+- PptxGenJS 4.0.1 — MIT — https://github.com/gitbrent/PptxGenJS (PowerPoint export)
+- JSZip 3.10.2 — MIT or GPL-3.0-or-later, used under MIT — https://github.com/Stuk/jszip
+- image-size 2.3.0 — MIT — https://github.com/image-size/image-size (audited override; PptxGenJS does not import it at runtime)
+
 ## MIT license
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of

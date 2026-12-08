@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, promises as fs } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import type { RenderResult, Timeline } from './contract.js';
@@ -642,6 +642,32 @@ export async function renderHtmlToPng(options: {
     }
   } finally {
     await browser.close();
+  }
+}
+
+export async function renderHtmlToPdf(options: {
+  file: string;
+  output: string;
+}): Promise<void> {
+  const root = dirname(options.file);
+  const server = await startProjectServer(root);
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${server.url}/${encodeURIComponent(basename(options.file))}`, {
+      waitUntil: 'load',
+      timeout: 60_000,
+    });
+    await page.evaluate(() => document.fonts.ready);
+    await page.pdf({
+      path: options.output,
+      format: 'A4',
+      printBackground: true,
+      preferCSSPageSize: true,
+    });
+  } finally {
+    await browser.close();
+    await server.close();
   }
 }
 

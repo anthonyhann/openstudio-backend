@@ -14,7 +14,7 @@ OpenStudio is a local-first production engine for human + Agent video editing. T
 
 > **Status:** beta, macOS Apple Silicon first. Human signoff and manual publishing are deliberate boundaries, not missing automation.
 
-The API contract is `2026-12-07.4`. The project directory is the source of truth; SQLite is not required.
+The API contract is `2026-12-08.1`. The project directory is the source of truth; SQLite is not required.
 
 The runtime contract is also published as [OpenAPI 3.1](openapi.json) at `GET /api/v1/openapi.json`. After changing a core Zod schema, run `npm run contract:export`; `npm test` fails when the checked-in snapshot drifts.
 
@@ -46,7 +46,7 @@ Then start the [desktop app](https://github.com/anthonyhann/openstudio-frontend)
 
 **For AI agents:** paste this into your coding agent:
 
-> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-07.4` before making changes. Never commit provider keys, local projects, voice samples or signing material.
+> Read the OpenStudio backend and frontend READMEs. Clone both repositories as sibling directories, run `npm ci` in each, start the backend on `127.0.0.1:4317` with `OPENSTUDIO_TOKEN=dev-local-token`, start the frontend on `127.0.0.1:5174`, and verify `/api/v1/health` returns contract `2026-12-08.1` before making changes. Never commit provider keys, local projects, voice samples or signing material.
 
 ## Project layout
 
@@ -81,6 +81,7 @@ project/
 - TemplateDriver pipeline `inspect → plan → prepare → preview → render`: Native Look templates and a read-only OpenMotion Motion.md adapter both produce isolated `template` candidates; render remains gated behind human acceptance.
 - Template retrieval: `GET /api/v1/projects/:id/templates/recommendations` hard-filters by aspect, readiness, shot duration, title/body/caption capacity and list limits, then ranks eligible templates by semantic cues, visual match, capacity headroom, structure and project history. Blocked templates keep per-shot reasons instead of being silently omitted.
 - Style packs: 61 audited, MIT-derived style packs (44 vibe-knowledge styles, 15 MG motion styles, 2 Canvas knowledge-film worlds) plus six knowledge-storyboard mother templates. `GET /api/v1/style-packs`, `POST /api/v1/style-packs/recommend` and `GET /api/v1/style-packs/storyboard-templates` expose searchable metadata, palette, motion grammar, camera grammar, avoid rules and license boundaries. Agent storyboard and Agent native-shot requests may pass `stylePackId`; the selected pack biases template ranking toward its native look, is injected into the model context, applies to the deterministic native fallback palette/motion, and is bound into the accepted timeline.
+- Short-film diagnosis: `POST /api/v1/projects/:id/diagnosis/import`, `POST /diagnosis/analyze` and `GET /diagnosis` analyze shot structure, motion, OCR/layout, loudness/silence, speech rate and optional Agent semantic review. Every finding is bound to `shotId + start/end + evidence + fix + acceptance`; the report exposes the first three fixes and round-based execution order. `analyzer.asrStatus` and `analyzer.asrError` disclose whether speech-rate analysis actually ran, so a missing ASR model is never presented as a successful audio review. PDF, PPTX and MP3 export the full report rather than a truncated subset, and portrait contact sheets preserve the source frame ratio.
 - Shot capacity is enforced in `prepare` and G3. Oversized copy or impossible timing returns `TEMPLATE_CAPACITY_BLOCKED`; the renderer never truncates copy to make a template fit.
 - Automatic fitting: `POST /api/v1/projects/:id/templates/auto-fit` selects the best eligible or capacity-repairable template, splits overflowing shots at punctuation/capacity boundaries, preserves the narration character-for-character, allocates the original shot duration across children and creates an isolated `template` candidate. If minimum shot duration, a 20-shot ceiling or duration preservation cannot be satisfied, the report is returned as `blocked` with concrete reasons.
 - Native code fallback: `openstudio.native-shot/1` is a bounded declarative layer DSL (text, shape, line, badge, deterministic enter animations) rendered directly into `film.html`. No arbitrary JavaScript is executed. `POST /api/v1/projects/:id/shots/:shotId/native-shot/auto` generates a deterministic fallback shot; the manual endpoint accepts a validated spec. Both always create an isolated candidate, and G3 validates the DSL.

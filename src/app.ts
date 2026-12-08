@@ -32,6 +32,7 @@ import {
   now,
   readJsonOrNull,
   uid,
+  writeJson,
 } from './util.js';
 import { importVoice, listVoiceCatalog, refreshVoiceTakeAsr, synthesizeVoice } from './voice.js';
 import { providerStatuses } from './voice-providers.js';
@@ -91,6 +92,12 @@ import {
   recommendStylePacks,
 } from './style-packs/service.js';
 import { inspectCanvasImport } from './custom-film/import.js';
+import {
+  analyzeDiagnosis,
+  importDiagnosis,
+  readDiagnosis,
+} from './diagnosis/analyze.js';
+import { generateDiagnosisExports } from './diagnosis/export.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -111,6 +118,8 @@ const MIME: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
   '.vtt': 'text/vtt; charset=utf-8',
+  '.pdf': 'application/pdf',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 
 function fitFilmPreviewHtml(html: string) {
@@ -241,7 +250,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ok: true,
     product: 'OpenStudio',
     contractVersion: CONTRACT_VERSION,
-    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'style-packs', 'templates', 'template-library', 'template-ranking', 'native-shot', 'format-variants', 'platform-matrix', 'custom-film', 'canvas-import', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
+    features: ['projects', 'operations', 'candidates', 'agent', 'voice', 'voice-runtime', 'voice-clones', 'voice-lexicon', 'asr', 'style-packs', 'templates', 'template-library', 'template-ranking', 'native-shot', 'format-variants', 'platform-matrix', 'custom-film', 'canvas-import', 'diagnosis', 'reference', 'reference-structure', 'render', 'covers', 'gates', 'content', 'publish', 'events', 'diagnostics', 'openapi'],
     chrome: process.env.OPENSTUDIO_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     voiceProviders: ['voicebox', 'openfilm providers', 'mock in test'],
   }));
@@ -1451,6 +1460,91 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const render = await store.readRender(id);
     if (!render?.output) throw Object.assign(new Error('no render'), { statusCode: 404 });
     return sendFile(store.path(id, render.output), reply, request);
+  });
+
+  app.get('/api/v1/projects/:id/diagnosis', async (request) => {
+    const { id } = request.params as { id: string };
+    return readDiagnosis(store, id);
+  });
+
+  app.post(
+    '/api/v1/projects/:id/diagnosis/import',
+    { bodyLimit: 512 * 1024 * 1024 },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const query = request.query as { force?: string };
+      const filename = decodeURIComponent(
+        String(request.headers['x-openstudio-filename'] ?? 'short-film.mp4'),
+      );
+      const bytes = request.body as Buffer;
+      if (!Buffer.isBuffer(bytes) || !bytes.length) {
+        throw Object.assign(new Error('short-film upload is empty'), { statusCode: 400 });
+      }
+      return importDiagnosis(store, id, {
+        filename,
+        bytes,
+        force: query.force === '1',
+      });
+    },
+  );
+
+  app.post('/api/v1/projects/:id/diagnosis/analyze', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as {
+      threshold?: number;
+      minShotSeconds?: number;
+      force?: boolean;
+      useAgent?: boolean;
+      formats?: Array<'pdf' | 'pptx' | 'mp3'>;
+    };
+    const formats = body.formats?.length ? body.formats : undefined;
+    if (formats && formats.some((format) => !['pdf', 'pptx', 'mp3'].includes(format))) {
+      throw Object.assign(new Error('formats must contain pdf, pptx or mp3'), { statusCode: 400 });
+    }
+    return tasks.run(
+      'short-film-diagnosis',
+      () =>
+        analyzeDiagnosis(store, id, {
+          threshold: body.threshold,
+          minShotSeconds: body.minShotSeconds,
+          force: body.force,
+          useAgent: body.useAgent,
+          formats,
+        }),
+      { retry: taskRetry(request, body) },
+    );
+  });
+
+  app.post('/api/v1/projects/:id/diagnosis/exports', async (request) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as {
+      formats?: Array<'pdf' | 'pptx' | 'mp3'>;
+    };
+    const formats: Array<'pdf' | 'pptx' | 'mp3'> = body.formats?.length
+      ? body.formats
+      : ['pdf', 'pptx', 'mp3'];
+    if (formats.some((format) => !['pdf', 'pptx', 'mp3'].includes(format))) {
+      throw Object.assign(new Error('formats must contain pdf, pptx or mp3'), { statusCode: 400 });
+    }
+    return tasks.run(
+      'diagnosis-exports',
+      async () => {
+        const state = await readDiagnosis(store, id);
+        if (!state.report) {
+          throw Object.assign(new Error('run diagnosis analysis first'), { statusCode: 409 });
+        }
+        const exports = await generateDiagnosisExports(store, id, state.report, formats);
+        const report = { ...state.report, exports };
+        await writeJson(store.path(id, 'diagnosis', 'report.json'), report);
+        store.emitEvent(id, 'diagnosis.updated', {
+          action: 'exported',
+          sourceSha256: report.sourceSha256,
+          exports: exports.status,
+        });
+        return readDiagnosis(store, id);
+      },
+      { retry: taskRetry(request, body) },
+    );
   });
 
   app.get('/api/v1/projects/:id/preview', async (request, reply) => {

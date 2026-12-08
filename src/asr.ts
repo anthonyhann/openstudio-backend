@@ -613,3 +613,112 @@ export async function transcribeTake(input: {
     await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
   }
 }
+
+export type RawTranscript = {
+  status: 'pass' | 'fail' | 'not_run';
+  engine: string;
+  model: string;
+  text: string;
+  duration: number;
+  tokens: Array<{ text: string; start: number; end: number }>;
+  error?: string;
+  at: string;
+};
+
+export async function transcribeAudio(input: {
+  audioPath: string;
+  duration: number;
+  testMock?: boolean;
+  testMockText?: string;
+}): Promise<RawTranscript> {
+  const base: RawTranscript = {
+    status: 'not_run',
+    engine: 'whisper.cpp',
+    model: ASR_MODEL_ID,
+    text: '',
+    duration: input.duration,
+    tokens: [],
+    at: now(),
+  };
+  if (input.testMock) {
+    const text = input.testMockText?.trim() ?? '';
+    if (!text) return { ...base, status: 'fail', engine: 'test-transcript' };
+    const chars = Array.from(text.replace(/\s+/gu, ''));
+    const step = Math.max(0.02, input.duration / Math.max(1, chars.length));
+    return {
+      ...base,
+      status: 'pass',
+      engine: 'test-transcript',
+      text,
+      tokens: chars.map((char, index) => ({
+        text: char,
+        start: index * step,
+        end: Math.min(input.duration, (index + 1) * step),
+      })),
+    };
+  }
+  const binary = await resolveAsrBinary();
+  if (!binary) {
+    return {
+      ...base,
+      status: 'fail',
+      error: 'whisper-cli is missing from this build; speech-rate analysis was skipped.',
+    };
+  }
+  const model = asrModelPath();
+  if (!(await exists(model)) || !(await verifyModel(model)).valid) {
+    return {
+      ...base,
+      status: 'fail',
+      error: `${ASR_MODEL_LABEL} is not ready; speech-rate analysis was skipped.`,
+    };
+  }
+  const work = await fs.mkdtemp(join(tmpdir(), 'openstudio-diagnosis-asr-'));
+  let whisperInput = input.audioPath;
+  try {
+    const extension = extname(input.audioPath).toLowerCase();
+    if (!['.wav', '.mp3', '.flac', '.ogg'].includes(extension)) {
+      whisperInput = join(work, 'audio.wav');
+      await run(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-y',
+          '-i',
+          input.audioPath,
+          '-ac',
+          '1',
+          '-ar',
+          '16000',
+          '-c:a',
+          'pcm_s16le',
+          whisperInput,
+        ],
+        { timeout: 120_000 },
+      );
+    }
+    const parsed = await runWhisper(binary, model, whisperInput, join(work, 'result'));
+    if (!parsed.tokens.length) {
+      return {
+        ...base,
+        status: 'fail',
+        error: 'whisper.cpp returned no timed tokens.',
+      };
+    }
+    return {
+      ...base,
+      status: 'pass',
+      text: parsed.text,
+      tokens: parsed.tokens,
+    };
+  } catch (error) {
+    return {
+      ...base,
+      status: 'fail',
+      error: error instanceof Error ? error.message : String(error),
+    };
+  } finally {
+    await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
+  }
+}

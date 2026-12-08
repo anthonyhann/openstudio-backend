@@ -27,7 +27,7 @@ test('the backend serves the generated OpenAPI document', async () => {
   assert.equal(response.statusCode, 200);
   const document = response.json() as { openapi: string; info: { version: string } };
   assert.equal(document.openapi, '3.1.0');
-  assert.equal(document.info.version, '2026-12-07.4');
+  assert.equal(document.info.version, '2026-12-08.1');
   await app.close();
 });
 
